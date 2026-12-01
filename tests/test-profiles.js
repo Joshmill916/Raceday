@@ -22,6 +22,11 @@ fs.writeFileSync(TEST_PNG_PATH, Buffer.from(
   }).listen(PORT);
   const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
   const page = await browser.newPage({ viewport: { width: 420, height: 900 } });
+  // Never reach the real database. Since cards go live on create (2026-11-22), this
+  // suite's "Alex Smith" was published to live Firebase on every run (17 fake cards
+  // deleted 2026-12-01). Later sections stub window.firebase where they need it.
+  const liveHits = [];
+  await page.route(/gstatic\.com\/firebasejs|firebaseio\.com|googleapis\.com/, r => { liveHits.push(r.request().url()); r.abort(); });
   page.on('pageerror', e => { fail++; console.log('  ❌ PAGE ERROR: ' + e.message); });
   const dlgSeen = [];   // still auto-accepts everything (unchanged behavior); later
                         // sections read this to assert on alert/confirm TEXT too.
@@ -401,6 +406,10 @@ fs.writeFileSync(TEST_PNG_PATH, Buffer.from(
   });
   check('the QR payload is exactly "RDPROFILE:" + profileId, not just a canvas of the right size',
     qrPayload.length === 1 && qrPayload[0] === 'RDPROFILE:' + await page.evaluate(() => P.profileId), JSON.stringify(qrPayload));
+
+  console.log('— Stays off the live database —');
+  // "Create my card" tries to go live, so the page DOES ask for the real SDK; it must hit the block above.
+  check('going live asked for the real Firebase SDK and the block stopped it (no fake card published)', liveHits.length > 0, 'no blocked requests: is the route above still in place?');
 
   await browser.close(); server.close();
   console.log(`\n==== ${pass} passed, ${fail} failed ====`);
