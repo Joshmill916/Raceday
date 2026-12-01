@@ -171,13 +171,14 @@ profile that follows them across every RaceDay track they race at.
   says the card goes live and publishes in the same tap (`P.goLive`, `goLiveNow()`); offline, Home says so and it retries on open /
   back to the screen. A profile from before (no `goLive`) is never published on its own: Home shows `notLiveHtml()` and the top
   button reads "Make my card live". Guard: `tests/test-driven-go-live.js`
-- **Cheers** (2026-12-01): the public page (`/d/`) has "Cheer for <first name>" (yellow) beside Share, one per phone per driver,
-  count only (never who; many drivers are kids). A tap signs in anonymously over REST (`cheerAuth`, `dv_cheer_auth` = {uid, rt})
-  and PUTs `cheers/<profileId>/<uid>` = server time; rules: create-only, own uid, card must exist; the list is removable only
-  after the card is gone (`removePublished` does it). The driver's own page shows the count, no button. Driven Home shows the
-  total + "N NEW" since this phone last looked (`pullCheers`/`cheersHtml`, `dv_cheers_seen`; first look counts none as new);
-  Share sends "Tap Cheer to cheer me on". Why: 53 cards but ~16 owners ever came back. **Needs `firebase deploy --only database`.**
-  Guard: `tests/test-driven-cheers.js`
+- **Cheers** (2026-12-01): the public page (`/d/`) has "Cheer for <first name>" (yellow) beside Share, **once a day per
+  phone per driver** (so fans cheer again after every race), count only (never who; many drivers are kids). A tap signs in
+  anonymously over REST (`cheerAuth`, `dv_cheer_auth` = {uid, rt}) and PUTs `cheers/<profileId>/<uid>` = {n, at: server time};
+  rules: own uid, card must exist, n up by exactly 1, 6+ hours since the last (`CHEER_GAP`, the page itself waits for the next
+  calendar day, `dv_cheered2`); the list is removable only after the card is gone (`removePublished` does it). The driver's own
+  page shows the total, no button. Driven Home shows the total + "N NEW" since this phone last looked (`pullCheers`/`cheersHtml`,
+  `dv_cheer_total_seen`; first look counts none as new); Share sends "Tap Cheer to cheer me on". A plain-number entry (first
+  version, Dec 1 only) counts as one cheer. Why: 53 cards but ~16 owners ever came back. Guard: `tests/test-driven-cheers.js`
 - **Add to home screen** (2026-11-09): Home + Settings card (`installCardHtml`). Android/Chrome fires the saved
   `beforeinstallprompt`; iPhone shows Share → Add to Home Screen steps. Hidden when standalone; "Not now" hides it on
   Home only (`dv_install_hide`). Guard: `tests/test-driven-install.js`

@@ -443,38 +443,50 @@ function rideSection(card) {
     + (kp || hp ? '<div class="ph-ride">' + tile(kp, card.kartPhoto, 'Kart') + tile(hp, card.helmetPhoto, 'Helmet') + '</div>' : '')
     + (rows ? '<div class="ph-kv">' + rows + '</div>' : '') + '</div>';
 }
-/* ---------- Cheers (2026-12-01) ----------
-   A visitor taps "Cheer for <first name>": one per phone per driver, stored at
-   cheers/<profileId>/<uid> = server time, where uid is an anonymous Firebase account this
-   browser keeps (dv_cheer_auth = {uid, rt}, REST sign-up, no SDK). Rules: create-only, own
-   uid, the card must exist. The page shows only the count, never who cheered. The driver's
-   own page shows the count and no button; Driven's Home shows it with "NEW" since last look. */
+/* ---------- Cheers (2026-12-01, once a day, same day) ----------
+   A visitor taps "Cheer for <first name>": once a day per phone per driver, so a fan can cheer
+   again after every race night. Stored at cheers/<profileId>/<uid> = {n: cheers from this phone,
+   at: server time of the last one}; uid is an anonymous Firebase account this browser keeps
+   (dv_cheer_auth = {uid, rt}, REST sign-up, no SDK). Rules: own uid only, the card must exist,
+   n goes up by exactly 1, and at least 6 hours apart (the page itself waits for the next day).
+   The page shows only the total, never who cheered. The driver's own page shows the total and no
+   button; Driven's Home shows it with "NEW" since the driver last looked.
+   An entry from the first version (a plain number = the time) counts as one cheer. */
 var API_KEY = 'AIzaSyAGSBqjW9dNxwPWop3Culi4KmjMhVHDUW4';   // same project key as driven/index.html
-var CHEER = { pid: '', n: 0, mine: false, busy: false };
-function cheeredHere(pid) { try { return (JSON.parse(localStorage.getItem('dv_cheered') || '[]') || []).indexOf(pid) >= 0; } catch (e) { return false; } }
-function rememberCheer(pid) {
-  try { var a = JSON.parse(localStorage.getItem('dv_cheered') || '[]') || []; if (a.indexOf(pid) < 0) a.push(pid); localStorage.setItem('dv_cheered', JSON.stringify(a.slice(-500))); } catch (e) {}
+var CHEER_GAP = 6 * 3600000;   // must match database.rules.json cheers/$pid/$uid
+var CHEER = { pid: '', n: 0, mineN: 0, lastAt: 0, busy: false };
+function cheerEntry(v) {   // {n, at} from either shape
+  if (typeof v === 'number') return { n: 1, at: v };
+  return v && typeof v === 'object' ? { n: Math.max(0, Number(v.n) || 0), at: Number(v.at) || 0 } : { n: 0, at: 0 };
+}
+function dayKey(t) { var d = new Date(t); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
+// Cheered today already? Same calendar day, or less than the rules' gap ago (just after midnight).
+function cheeredToday(at) { return !!at && (dayKey(at) === dayKey(Date.now()) || Date.now() - at < CHEER_GAP); }
+function localCheers() { try { var o = JSON.parse(localStorage.getItem('dv_cheered2') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function rememberCheer(pid, at) {
+  try { var o = localCheers(); o[pid] = at; var k = Object.keys(o); if (k.length > 500) delete o[k[0]]; localStorage.setItem('dv_cheered2', JSON.stringify(o)); } catch (e) {}
 }
 function cheerUid() { try { return (JSON.parse(localStorage.getItem('dv_cheer_auth') || 'null') || {}).uid || ''; } catch (e) { return ''; } }
 function cheerActions(pid, name) {
   var own = viewerOwns(codeFromUrl()), first = (name.split(/\s+/)[0] || 'this driver').slice(0, 20);
-  CHEER.pid = pid; CHEER.mine = cheeredHere(pid); CHEER.own = own; CHEER.first = first;
+  CHEER.pid = pid; CHEER.own = own; CHEER.first = first; CHEER.lastAt = Number(localCheers()[pid]) || 0;
   return '<div class="actions">'
-    + (own ? '' : '<button class="btn cheer' + (CHEER.mine ? ' done' : '') + '" id="cheerBtn" onclick="cheer()"' + (CHEER.mine ? ' disabled' : '') + '>' + (CHEER.mine ? 'You cheered' : 'Cheer for ' + esc(first)) + '</button>')
+    + (own ? '' : '<button class="btn cheer" id="cheerBtn" onclick="cheer()">Cheer for ' + esc(first) + '</button>')
     + '<button class="btn' + (own ? ' primary' : '') + '" id="shareBtn" onclick="shareLink()">' + (own ? 'Share my page' : 'Share this driver') + '</button></div>'
     + '<div class="cheers" id="cheerCount" aria-live="polite"></div>';
 }
 function paintCheers() {
-  var el = document.getElementById('cheerCount'), b = document.getElementById('cheerBtn'), n = CHEER.n;
-  if (el) el.innerHTML = n ? '<b>' + n + '</b> ' + (n === 1 ? 'cheer' : 'cheers') : (CHEER.own ? 'No cheers yet. Share your page to get some' : 'Be the first to cheer');
-  if (b) { b.disabled = CHEER.mine || CHEER.busy; b.className = 'btn cheer' + (CHEER.mine ? ' done' : ''); b.textContent = CHEER.mine ? 'You cheered' : 'Cheer for ' + CHEER.first; }
+  var el = document.getElementById('cheerCount'), b = document.getElementById('cheerBtn'), n = CHEER.n, done = cheeredToday(CHEER.lastAt);
+  if (el) el.innerHTML = (n ? '<b>' + n + '</b> ' + (n === 1 ? 'cheer' : 'cheers') : (CHEER.own ? 'No cheers yet. Share your page to get some' : 'Be the first to cheer'))
+    + (done && !CHEER.own ? ' · cheer again tomorrow' : '');
+  if (b) { b.disabled = done || CHEER.busy; b.className = 'btn cheer' + (done ? ' done' : ''); b.textContent = done ? 'You cheered today' : 'Cheer for ' + CHEER.first; }
 }
 function loadCheers(pid) {
-  return fetch(DB + '/cheers/' + pid + '.json?shallow=true').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (v) {
-    var keys = v && typeof v === 'object' ? Object.keys(v) : [];
-    CHEER.n = keys.length;
-    var uid = cheerUid();
-    if (uid && keys.indexOf(uid) >= 0) { CHEER.mine = true; rememberCheer(pid); }
+  return fetch(DB + '/cheers/' + pid + '.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (v) {
+    var total = 0, uid = cheerUid(), mine = { n: 0, at: 0 };
+    Object.keys(v && typeof v === 'object' ? v : {}).forEach(function (k) { var e = cheerEntry(v[k]); total += e.n; if (k === uid) mine = e; });
+    CHEER.n = total; CHEER.mineN = mine.n;
+    if (mine.at > CHEER.lastAt) { CHEER.lastAt = mine.at; rememberCheer(pid, mine.at); }
     paintCheers();
   });
 }
@@ -488,7 +500,7 @@ function cheerAuth() {
   var signUp = function () {
     return authJson('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + API_KEY, '{"returnSecureToken":true}').then(function (j) {
       try { localStorage.setItem('dv_cheer_auth', JSON.stringify({ uid: j.localId, rt: j.refreshToken })); } catch (e) {}
-      return { uid: j.localId, token: j.idToken };
+      return { uid: j.localId, token: j.idToken, fresh: true };
     });
   };
   if (!saved || !saved.uid || !saved.rt) return signUp();
@@ -497,17 +509,23 @@ function cheerAuth() {
 }
 function cheer() {
   var pid = CHEER.pid;
-  if (!pid || CHEER.mine || CHEER.busy || CHEER.own) return;
-  CHEER.busy = true; CHEER.mine = true; CHEER.n++; paintCheers();   // count it right away; undo if it fails
+  if (!pid || CHEER.busy || CHEER.own || cheeredToday(CHEER.lastAt)) return;
+  var before = CHEER.lastAt;
+  CHEER.busy = true; CHEER.lastAt = Date.now(); CHEER.n++; paintCheers();   // count it right away; undo if it fails
   cheerAuth().then(function (a) {
-    return fetch(DB + '/cheers/' + pid + '/' + a.uid + '.json?auth=' + encodeURIComponent(a.token), { method: 'PUT', body: '{".sv":"timestamp"}' })
-      .then(function (r) { if (!r.ok) throw new Error('write ' + r.status); });
+    // This account's own entry decides the next n (a new account starts at 0).
+    var prev = a.fresh ? Promise.resolve(null) : fetch(DB + '/cheers/' + pid + '/' + a.uid + '.json').then(function (r) { return r.ok ? r.json() : null; });
+    return prev.then(function (v) {
+      var n = (v == null ? 0 : cheerEntry(v).n) + 1;
+      return fetch(DB + '/cheers/' + pid + '/' + a.uid + '.json?auth=' + encodeURIComponent(a.token), { method: 'PUT', body: JSON.stringify({ n: n, at: { '.sv': 'timestamp' } }) })
+        .then(function (r) { if (!r.ok) throw new Error('write ' + r.status); });
+    });
   }).then(function () {
-    CHEER.busy = false; rememberCheer(pid); paintCheers();
+    CHEER.busy = false; rememberCheer(pid, CHEER.lastAt); paintCheers();
   }, function () {
-    // Refused (already cheered from this account) or offline: re-read before saying anything.
-    CHEER.busy = false; CHEER.mine = false;
-    loadCheers(pid).then(function () { if (!CHEER.mine) { var el = document.getElementById('cheerCount'); if (el) el.textContent = "Couldn't send your cheer. Check your connection and try again."; } });
+    // Refused (too soon) or offline: re-read before saying anything.
+    CHEER.busy = false; CHEER.lastAt = before;
+    loadCheers(pid).then(function () { if (!cheeredToday(CHEER.lastAt)) { var el = document.getElementById('cheerCount'); if (el) el.textContent = "Couldn't send your cheer. Check your connection and try again."; } });
   });
 }
 
