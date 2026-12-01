@@ -129,8 +129,11 @@
         ".read": true,
         ".write": "!newData.exists() && !root.child('profiles').child($pid).child('card').exists()",
         "$uid": {
-          ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists() && root.child('profiles').child($pid).child('card').exists()",
-          ".validate": "newData.isNumber() && newData.val() === now"
+          ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('profiles').child($pid).child('card').exists() && (!data.exists() || (data.hasChild('at') && now - data.child('at').val() >= 21600000))",
+          ".validate": "newData.hasChildren(['n', 'at']) && newData.child('at').val() === now && ((!data.exists() && newData.child('n').val() === 1) || (data.exists() && newData.child('n').val() === data.child('n').val() + 1))",
+          "n": { ".validate": "newData.isNumber()" },
+          "at": { ".validate": "newData.isNumber()" },
+          "$other": { ".validate": false }
         }
       }
     },

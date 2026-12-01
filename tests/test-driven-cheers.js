@@ -1,10 +1,10 @@
 // Driven cheers (2026-12-01).
-// 1. Rules: cheers/<pid>/<uid> is create-only, only for your own anonymous uid, only while the card
-//    exists, stamped with server time; the whole list can be removed only after the card is gone.
-// 2. Public page (/d/): a visitor sees "Cheer for <first name>" + the count; one tap signs in
-//    anonymously (REST), writes cheers/<pid>/<uid> = {".sv":"timestamp"}, and the count goes up;
-//    the phone can't cheer that driver twice; the driver's own page shows the count, no button;
-//    a refused write puts the count back.
+// 1. Rules: cheers/<pid>/<uid> = {n, at} only for your own anonymous uid, only while the card exists,
+//    n up by exactly 1, at = server time, 6+ hours after the last; removable only after the card is gone.
+// 2. Public page (/d/): a visitor sees "Cheer for <first name>" + the total; one tap signs in
+//    anonymously (REST) and writes {n, at}; once a day ("You cheered today", back the next day on the
+//    same account, n: 2); old plain-number entries count as one; the driver's own page shows the
+//    total, no button; a refused write puts the count back.
 // 3. Driven Home: the total, and "N NEW" since this phone last looked (the first look marks
 //    everything seen, no "38 new" flood); Share carries "Tap Cheer to cheer me on"; deleting a card
 //    removes its cheers AFTER the card (the rules only allow it then).
@@ -22,13 +22,17 @@ const PID = 'prof_casey047abc', CODE = 'CASEY047';
   const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'database.rules.json'), 'utf8')).rules;
   const c = rules.cheers && rules.cheers.$pid;
   check('cheers are public to read', c && c['.read'] === true);
-  const w = c && c.$uid && c.$uid['.write'] || '';
+  const w = c && c.$uid && c.$uid['.write'] || '', v = c && c.$uid && c.$uid['.validate'] || '';
   check('a cheer needs a signed-in account writing its own uid', /auth != null/.test(w) && /auth\.uid === \$uid/.test(w), w);
-  check('a cheer can only be added, never changed or removed by the cheerer', /!data\.exists\(\)/.test(w) && /newData\.exists\(\)/.test(w), w);
+  check('a cheerer can never remove their cheers', /newData\.exists\(\)/.test(w), w);
   check('only a driver whose card exists can be cheered', /root\.child\('profiles'\)\.child\(\$pid\)\.child\('card'\)\.exists\(\)/.test(w), w);
-  check('a cheer is stamped with server time', /newData\.val\(\) === now/.test(c && c.$uid['.validate'] || ''));
+  check('again only 6 hours after the last one (21600000 ms)', /now - data\.child\('at'\)\.val\(\) >= 21600000/.test(w), w);
+  check('the count goes up by exactly one, stamped with server time', /newData\.child\('at'\)\.val\(\) === now/.test(v) && /newData\.child\('n'\)\.val\(\) === 1/.test(v) && /data\.child\('n'\)\.val\(\) \+ 1/.test(v), v);
+  check('nothing else can be stored on a cheer', c && c.$uid.$other && c.$uid.$other['.validate'] === false);
   const pw = c && c['.write'] || '';
   check('the list can be removed only once the card is gone', /^!newData\.exists\(\) && !root\.child\('profiles'\)\.child\(\$pid\)\.child\('card'\)\.exists\(\)$/.test(pw), pw);
+  const dsrc = fs.readFileSync(path.join(ROOT, 'd/index.html'), 'utf8');
+  check('the page waits the same 6 hours as the rules', /var CHEER_GAP = 6 \* 3600000;/.test(dsrc));
 
   const server = http.createServer((req, res) => {
     const u = req.url.split('?')[0];
@@ -42,8 +46,9 @@ const PID = 'prof_casey047abc', CODE = 'CASEY047';
   const base = `http://localhost:${PORT}/`;
 
   console.log('\n=== 2. Public page ===');
-  // A stand-in database + auth that act like the rules above.
-  let cheers = { anonOld1: 1, anonOld2: 2 }, signUps = 0, refreshes = 0, puts = [], refuseWrites = false;
+  // A stand-in database + auth that act like the rules above. One first-version entry (a plain number).
+  const H6 = 6 * 3600000;
+  let cheers = { anonOld1: 1000, anonOld2: { n: 3, at: 2000 } }, signUps = 0, refreshes = 0, puts = [];
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const pub = await ctx.newPage();
   pub.on('pageerror', e => { errors.push(e.message); console.log('  ⚠️ page error:', e.message); });
@@ -54,45 +59,58 @@ const PID = 'prof_casey047abc', CODE = 'CASEY047';
     const url = new URL(r.request().url()), p = url.pathname, json = v => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(v) });
     if (p === '/profiles_short/' + CODE + '.json') return json(PID);
     if (p === '/profiles/' + PID + '/card.json') return json({ name: 'Casey Rivera', num: '47', hometown: 'Delta, OH', updatedAt: 1 });
-    if (p === '/cheers/' + PID + '.json') { const v = {}; Object.keys(cheers).forEach(k => { v[k] = url.searchParams.get('shallow') ? true : cheers[k]; }); return json(Object.keys(v).length ? v : null); }
+    if (p === '/cheers/' + PID + '.json') return json(Object.keys(cheers).length ? cheers : null);
     const m = /^\/cheers\/([^/]+)\/([^/]+)\.json$/.exec(p);
+    if (m && r.request().method() === 'GET') return json(cheers[m[2]] == null ? null : cheers[m[2]]);
     if (m && r.request().method() === 'PUT') {
-      const body = r.request().postData(), auth = url.searchParams.get('auth');
+      const body = JSON.parse(r.request().postData()), auth = url.searchParams.get('auth'), old = cheers[m[2]];
       puts.push({ pid: m[1], uid: m[2], body, auth });
-      if (refuseWrites || auth !== 'tok-' + m[2] || m[2] in cheers) return r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"Permission denied"}' });
-      cheers[m[2]] = Date.now(); return json(Date.now());
+      const ok = auth === 'tok-' + m[2] && (old == null || (typeof old === 'object' && Date.now() - old.at >= H6))
+        && body.at && body.at['.sv'] === 'timestamp' && body.n === (old == null ? 1 : old.n + 1);
+      if (!ok) return r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"Permission denied"}' });
+      cheers[m[2]] = { n: body.n, at: Date.now() }; return json(cheers[m[2]]);
     }
     return json(null);
   });
+  const countText = () => pub.evaluate(() => document.getElementById('cheerCount').textContent.trim());
+  const btn = () => pub.evaluate(() => { const b = document.getElementById('cheerBtn'); return { t: b.textContent.trim(), off: b.disabled }; });
   await pub.goto(base + 'd/?' + CODE, { waitUntil: 'domcontentloaded' });
   await pub.waitForSelector('#cheerBtn'); await pub.waitForFunction(() => /cheer/i.test(document.getElementById('cheerCount').textContent));
-  check('a visitor sees "Cheer for Casey"', (await pub.innerText('#cheerBtn')).trim().toLowerCase() === 'cheer for casey', await pub.innerText('#cheerBtn'));
-  check('…and the count (2 cheers)', /^2 cheers$/i.test((await pub.innerText('#cheerCount')).trim()), await pub.innerText('#cheerCount'));
+  check('a visitor sees "Cheer for Casey"', (await btn()).t.toLowerCase() === 'cheer for casey', (await btn()).t);
+  check('the total counts every cheer, old entries too (1 + 3 = 4 cheers)', /^4 cheers$/i.test(await countText()), await countText());
   check('Share is still there', /share this driver/i.test(await pub.innerText('#shareBtn')));
   await pub.click('#cheerBtn');
-  await pub.waitForFunction(() => /you cheered/i.test(document.getElementById('cheerBtn').textContent));
-  await pub.waitForTimeout(150);
+  await pub.waitForFunction(() => /you cheered today/i.test(document.getElementById('cheerBtn').textContent)); await pub.waitForTimeout(150);
   check('one tap signs in anonymously once', signUps === 1, 'signUps=' + signUps);
-  const put = puts[0] || {};
-  check('…and writes cheers/<driver>/<own uid> with server time', put.pid === PID && put.uid === 'anonNew' && put.body === '{".sv":"timestamp"}' && put.auth === 'tok-anonNew', JSON.stringify(put));
-  check('the count goes up to 3', /^3 cheers$/i.test((await pub.innerText('#cheerCount')).trim()), await pub.innerText('#cheerCount'));
-  check('the button says "You cheered" and can\'t be tapped again', await pub.evaluate(() => { const b = document.getElementById('cheerBtn'); return b.disabled && /you cheered/i.test(b.textContent); }));
+  let put = puts[0] || {};
+  check('…and writes cheers/<driver>/<own uid> = {n: 1, at: server time}', put.pid === PID && put.uid === 'anonNew' && put.body.n === 1 && put.body.at['.sv'] === 'timestamp' && put.auth === 'tok-anonNew', JSON.stringify(put));
+  check('the total goes up to 5, with "cheer again tomorrow"', /^5 cheers · cheer again tomorrow$/i.test(await countText()), await countText());
+  check('the button says "You cheered today" and is off', (await btn()).off);
   await pub.evaluate(() => cheer()); await pub.waitForTimeout(150);
-  check('a second cheer() does nothing', puts.length === 1, 'puts=' + puts.length);
-  check('this phone remembers the cheer', await pub.evaluate(() => JSON.parse(localStorage.getItem('dv_cheered')).indexOf('prof_casey047abc') >= 0));
-  // The same browser with its local list cleared: the server list still shows its uid.
-  await pub.evaluate(() => localStorage.removeItem('dv_cheered'));
+  check('a second cheer the same day does nothing', puts.length === 1, 'puts=' + puts.length);
+  // Local list cleared: the server entry still shows today's cheer.
+  await pub.evaluate(() => localStorage.removeItem('dv_cheered2'));
   await pub.reload({ waitUntil: 'domcontentloaded' }); await pub.waitForSelector('#cheerBtn');
-  await pub.waitForFunction(() => /you cheered/i.test(document.getElementById('cheerBtn').textContent));
-  check('after a reload it still says "You cheered" (its uid is in the list)', true);
+  await pub.waitForFunction(() => /you cheered today/i.test(document.getElementById('cheerBtn').textContent));
+  check('after a reload it still says "You cheered today" (its own entry says so)', true);
+  // The next day.
+  cheers.anonNew.at = Date.now() - 25 * 3600000;
+  await pub.evaluate(() => { const o = JSON.parse(localStorage.getItem('dv_cheered2')); o.prof_casey047abc = Date.now() - 25 * 3600000; localStorage.setItem('dv_cheered2', JSON.stringify(o)); });
+  await pub.reload({ waitUntil: 'domcontentloaded' }); await pub.waitForSelector('#cheerBtn'); await pub.waitForTimeout(200);
+  check('the next day the button is back', /^cheer for casey$/i.test((await btn()).t) && !(await btn()).off, JSON.stringify(await btn()));
+  await pub.click('#cheerBtn');
+  await pub.waitForFunction(() => /you cheered today/i.test(document.getElementById('cheerBtn').textContent)); await pub.waitForTimeout(150);
+  put = puts[puts.length - 1] || {};
+  check('…a second day reuses the same account (no new sign-up) and writes n: 2', signUps === 1 && refreshes >= 1 && put.uid === 'anonNew' && put.body.n === 2 && cheers.anonNew.n === 2, JSON.stringify({ signUps, refreshes, put }));
+  check('…and the total is 6', /^6 cheers/i.test(await countText()), await countText());
   check('the page never shows who cheered', !/anon/i.test(await pub.innerText('body')));
 
-  // The driver's own page: count, no button.
+  // The driver's own page: total, no button, no "tomorrow".
   await pub.evaluate(() => localStorage.setItem('profiles_v1', JSON.stringify({ profileId: 'prof_casey047abc', shortCode: 'CASEY047', driver: { name: 'Casey Rivera' } })));
   await pub.reload({ waitUntil: 'domcontentloaded' }); await pub.waitForSelector('#shareBtn');
   await pub.waitForFunction(() => /cheer/i.test(document.getElementById('cheerCount').textContent));
   check('the driver sees no cheer button on their own page', !(await pub.$('#cheerBtn')));
-  check('…but sees the count', /^3 cheers$/i.test((await pub.innerText('#cheerCount')).trim()));
+  check('…but sees the total', /^6 cheers$/i.test(await countText()), await countText());
   check('…and "Share my page" is the main button', /share my page/i.test(await pub.innerText('#shareBtn')) && await pub.evaluate(() => document.getElementById('shareBtn').classList.contains('primary')));
   await ctx.close();
 
@@ -106,7 +124,7 @@ const PID = 'prof_casey047abc', CODE = 'CASEY047';
     const url = new URL(r.request().url()), p = url.pathname, json = v => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(v) });
     if (p === '/profiles_short/' + CODE + '.json') return json(PID);
     if (p === '/profiles/' + PID + '/card.json') return json({ name: 'Casey Rivera', num: '47', updatedAt: 1 });
-    if (p === '/cheers/' + PID + '.json') return json({ a: true, b: true, c: true });
+    if (p === '/cheers/' + PID + '.json') return json({ a: { n: 1, at: 1 }, b: { n: 1, at: 1 }, c: { n: 1, at: 1 } });
     if (r.request().method() === 'PUT') return r.fulfill({ status: 401, body: '{}' });
     return json(null);
   });
@@ -114,7 +132,7 @@ const PID = 'prof_casey047abc', CODE = 'CASEY047';
   await p2.waitForSelector('#cheerBtn'); await p2.waitForFunction(() => /3 cheers/i.test(document.getElementById('cheerCount').textContent));
   await p2.click('#cheerBtn'); await p2.waitForTimeout(400);
   check('a refused cheer says so and puts the button back', await p2.evaluate(() => !document.getElementById('cheerBtn').disabled && /cheer for casey/i.test(document.getElementById('cheerBtn').textContent) && /couldn't send/i.test(document.getElementById('cheerCount').textContent)));
-  check('…and the phone does not remember it as cheered', await p2.evaluate(() => (JSON.parse(localStorage.getItem('dv_cheered') || '[]')).length === 0));
+  check('…and the phone does not remember it', await p2.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('dv_cheered2') || '{}')).length === 0));
   await ctx2.close();
 
   console.log('\n=== 3. Driven Home ===');
@@ -127,7 +145,7 @@ const PID = 'prof_casey047abc', CODE = 'CASEY047';
   await page.goto(base + 'driven/index.html', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(300);
   await page.evaluate(() => {
     localStorage.clear(); $id('obName').value = 'Casey Rivera'; completeOnboarding();
-    window.__db = { 'cheers/prof_casey047abc': { u1: 1000, u2: 2000, u3: 3000 } }; window.__removes = [];
+    window.__db = { 'cheers/prof_casey047abc': { u1: 1000, u2: { n: 1, at: 2000 }, u3: { n: 1, at: 3000 } } }; window.__removes = [];
     window.firebase = { apps: [{}], database: function () { return { ref: function (p) { return {
       once: () => Promise.resolve({ val: () => (p in window.__db ? window.__db[p] : null) }),
       set: () => Promise.resolve(),
@@ -140,12 +158,12 @@ const PID = 'prof_casey047abc', CODE = 'CASEY047';
   const home1 = await page.evaluate(() => $id('cheersHome').innerText);
   check('Home shows the total (3)', /3/.test(home1) && /cheers/i.test(home1), home1);
   check('the first look counts nothing as new', !/new/i.test(home1), home1);
-  await page.evaluate(() => { window.__db['cheers/prof_casey047abc'].u4 = 4000; window.__db['cheers/prof_casey047abc'].u5 = 5000; return pullCheers(); });
+  await page.evaluate(() => { window.__db['cheers/prof_casey047abc'].u3 = { n: 2, at: 9000 }; window.__db['cheers/prof_casey047abc'].u4 = { n: 1, at: 9500 }; return pullCheers(); });
   const home2 = await page.evaluate(() => $id('cheersHome').innerText);
-  check('two more cheers show "2 NEW"', /5/.test(home2) && /2 NEW/.test(home2) && /2 people cheered you on since you last looked/i.test(home2), home2);
+  check('two more cheers (one a repeat fan) show 5 and "2 NEW"', /5/.test(home2) && /2 NEW/.test(home2) && /2 new cheers since you last looked/i.test(home2), home2);
   await page.evaluate(() => { nav('card'); nav('home'); });
   check('"NEW" stays while Driven is open', /2 NEW/.test(await page.evaluate(() => $id('cheersHome').innerText)));
-  check('this phone remembers the newest cheer it has seen', await page.evaluate(() => JSON.parse(localStorage.getItem('dv_cheers_seen')).prof_casey047abc === 5000));
+  check('this phone remembers the total it has seen', await page.evaluate(() => JSON.parse(localStorage.getItem('dv_cheer_total_seen')).prof_casey047abc === 5));
   // Next open: nothing new since.
   await page.evaluate(() => { CHEERS = { pid: '', n: 0, fresh: 0, loaded: false }; return pullCheers(); });
   check('the next open shows no "NEW"', !/NEW/.test(await page.evaluate(() => $id('cheersHome').innerText)));

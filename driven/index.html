@@ -2894,16 +2894,17 @@ function deleteProfile() {
   } else wipe();
 }
 
-/* ---------- Cheers (2026-12-01) ----------
-   Fans tap "Cheer" on the driver's public page (/d/): one per phone per driver, stored at
-   cheers/<profileId>/<anonymous uid> = server time (rules: create-only, own uid, card must exist).
-   Home shows the total and how many are new since this phone last looked (dv_cheers_seen =
-   {profileId: newest cheer time seen}). Why: most drivers made a card and never came back;
-   cheers give them something new to open Driven for and a reason to share their page.
+/* ---------- Cheers (2026-12-01, once a day, same day) ----------
+   Fans tap "Cheer" on the driver's public page (/d/): once a day per phone per driver, stored at
+   cheers/<profileId>/<anonymous uid> = {n, at} (an old plain-number entry = one cheer). Home shows
+   the total and how many are new since this phone last looked (dv_cheer_total_seen =
+   {profileId: total seen}). Why: most drivers made a card and never came back; cheers give them
+   something new to open Driven for and a reason to share their page after every race.
    Count only, never who cheered (many drivers are kids). */
 var CHEER_SHARE_TEXT = 'My racing page on Driven. Tap Cheer to cheer me on!';
 var CHEERS = { pid: '', n: 0, fresh: 0, loaded: false };
-function cheersSeen() { try { return JSON.parse(localStorage.getItem('dv_cheers_seen') || '{}') || {}; } catch (e) { return {}; } }
+function cheersSeen() { try { return JSON.parse(localStorage.getItem('dv_cheer_total_seen') || '{}') || {}; } catch (e) { return {}; } }
+function cheerCount(v) { return typeof v === 'number' ? 1 : (v && typeof v === 'object' ? Math.max(0, Number(v.n) || 0) : 0); }
 function pullCheers() {
   if (!P || !P.profileId || !P.publishedAt) return Promise.resolve(false);
   var pid = P.profileId;
@@ -2911,14 +2912,15 @@ function pullCheers() {
     return firebase.database().ref('cheers/' + pid).once('value');
   }).then(function (snap) {
     if (!P || P.profileId !== pid) return false;
-    var v = snap.val() || {}, times = Object.keys(v).map(function (k) { return Number(v[k]) || 0; });
-    var seen = cheersSeen(), last = Number(seen[pid]) || 0, top = Math.max.apply(null, times.concat([0]));
+    var v = snap.val() || {}, total = 0;
+    Object.keys(v).forEach(function (k) { total += cheerCount(v[k]); });
+    var seen = cheersSeen(), had = pid in seen, last = Number(seen[pid]) || 0;
     // The first look for this card on this phone counts nothing as new (no flood of "38 new").
-    var fresh = !(pid in seen) ? 0 : times.filter(function (t) { return t > last; }).length;
-    // Keep tonight's "new" showing on later re-renders until the next pull.
-    if (CHEERS.pid === pid && CHEERS.loaded && !fresh) fresh = CHEERS.fresh;
-    CHEERS = { pid: pid, n: times.length, fresh: fresh, loaded: true };
-    if (top > last || !(pid in seen)) { seen[pid] = Math.max(top, last); try { localStorage.setItem('dv_cheers_seen', JSON.stringify(seen)); } catch (e) {} }
+    var fresh = had ? Math.max(0, total - last) : 0;
+    // Keep this visit's "new" showing on later re-renders until Driven is opened again.
+    if (CHEERS.pid === pid && CHEERS.loaded) fresh += CHEERS.fresh;
+    CHEERS = { pid: pid, n: total, fresh: fresh, loaded: true };
+    if (!had || total !== last) { seen[pid] = total; try { localStorage.setItem('dv_cheer_total_seen', JSON.stringify(seen)); } catch (e) {} }
     var el = $id('cheersHome'); if (el) el.innerHTML = cheersHtml();
     return true;
   }).catch(function () { return false; });
@@ -2935,7 +2937,7 @@ function cheersHtml() {
   if (!n) return '<div class="cheer-card"><div class="cheer-n">0</div><div><b>Cheers</b><span>Share your page. Friends and fans can cheer you on with one tap, no app needed.</span></div></div>';
   return '<div class="cheer-card"><div class="cheer-n">' + n + '</div><div><b>' + (n === 1 ? 'Cheer' : 'Cheers')
     + (CHEERS.fresh ? '<em class="cheer-new">' + CHEERS.fresh + ' NEW</em>' : '') + '</b>'
-    + '<span>' + (CHEERS.fresh ? CHEERS.fresh + (CHEERS.fresh === 1 ? ' person' : ' people') + ' cheered you on since you last looked.' : (n === 1 ? 'Someone has' : n + ' people have') + ' cheered you on.') + ' Share your page to get more.</span></div></div>';
+    + '<span>' + (CHEERS.fresh ? CHEERS.fresh + (CHEERS.fresh === 1 ? ' new cheer' : ' new cheers') + ' since you last looked.' : 'Fans can cheer you once a day.') + ' Share your page to get more.</span></div></div>';
 }
 
 /* ---------- Usage reporting ---------- */
@@ -2944,7 +2946,7 @@ function cheersHtml() {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-01.v30';
+const APP_VERSION = '2026-12-01.v31';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
