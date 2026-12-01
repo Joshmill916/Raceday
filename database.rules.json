@@ -124,6 +124,16 @@
         }
       }
     },
+    "cheers": {
+      "$pid": {
+        ".read": true,
+        ".write": "!newData.exists() && !root.child('profiles').child($pid).child('card').exists()",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists() && root.child('profiles').child($pid).child('card').exists()",
+          ".validate": "newData.isNumber() && newData.val() === now"
+        }
+      }
+    },
     "profiles_short": {
       "$code": {
         ".read": true,

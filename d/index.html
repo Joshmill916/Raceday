@@ -52,6 +52,12 @@ location.replace('https://'+location.host+location.pathname+location.search+loca
   .actions { display: flex; gap: 8px; padding: 14px 16px 0; }
   .btn { flex: 1; text-align: center; padding: 11px; border-radius: 10px; font: 700 14px var(--display); letter-spacing: .1em; text-transform: uppercase; border: 1px solid rgba(255,255,255,.22); background: transparent; color: var(--td); cursor: pointer; text-decoration: none; }
   .btn.primary { background: var(--team); border-color: var(--team); color: #fff; }
+  /* Cheer (2026-12-01): one tap, one per phone per driver, count only */
+  .btn.cheer { background: var(--plate); border-color: var(--plate); color: #14161b; }
+  .btn.cheer.done { background: transparent; border-color: var(--plate); color: var(--plate); cursor: default; }
+  .btn.cheer:disabled { opacity: 1; }
+  .cheers { padding: 8px 16px 0; font: 700 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--td-mute); min-height: 23px; }
+  .cheers b { color: var(--plate); font-size: 15px; }
 
   /* Latest result */
   .latest { margin: 16px 16px 0; background: var(--ink-1); border-left: 4px solid var(--team2, var(--plate)); padding: 12px 14px; }
@@ -342,7 +348,7 @@ function render(profileId, card, isPro, data, rides) {
   h += (rides.length ? '<div class="rides">' + rides.map(function (r) {
         return '<a href="?' + encodeURIComponent(r.code) + '"' + (r.on ? ' class="on" aria-current="page"' : '') + '>' + esc(r.label || ('#' + r.num)) + (r.label && r.num ? ' #' + esc(r.num) : '') + '</a>';
       }).join('') + '</div>' : '')
-    + '<div class="actions"><button class="btn primary" onclick="shareLink()">' + (viewerOwns(codeFromUrl()) ? 'Share my page' : 'Share this driver') + '</button></div>';
+    + cheerActions(profileId, name);
 
   if (results.length) {
     var r0 = results[0];
@@ -437,6 +443,74 @@ function rideSection(card) {
     + (kp || hp ? '<div class="ph-ride">' + tile(kp, card.kartPhoto, 'Kart') + tile(hp, card.helmetPhoto, 'Helmet') + '</div>' : '')
     + (rows ? '<div class="ph-kv">' + rows + '</div>' : '') + '</div>';
 }
+/* ---------- Cheers (2026-12-01) ----------
+   A visitor taps "Cheer for <first name>": one per phone per driver, stored at
+   cheers/<profileId>/<uid> = server time, where uid is an anonymous Firebase account this
+   browser keeps (dv_cheer_auth = {uid, rt}, REST sign-up, no SDK). Rules: create-only, own
+   uid, the card must exist. The page shows only the count, never who cheered. The driver's
+   own page shows the count and no button; Driven's Home shows it with "NEW" since last look. */
+var API_KEY = 'AIzaSyAGSBqjW9dNxwPWop3Culi4KmjMhVHDUW4';   // same project key as driven/index.html
+var CHEER = { pid: '', n: 0, mine: false, busy: false };
+function cheeredHere(pid) { try { return (JSON.parse(localStorage.getItem('dv_cheered') || '[]') || []).indexOf(pid) >= 0; } catch (e) { return false; } }
+function rememberCheer(pid) {
+  try { var a = JSON.parse(localStorage.getItem('dv_cheered') || '[]') || []; if (a.indexOf(pid) < 0) a.push(pid); localStorage.setItem('dv_cheered', JSON.stringify(a.slice(-500))); } catch (e) {}
+}
+function cheerUid() { try { return (JSON.parse(localStorage.getItem('dv_cheer_auth') || 'null') || {}).uid || ''; } catch (e) { return ''; } }
+function cheerActions(pid, name) {
+  var own = viewerOwns(codeFromUrl()), first = (name.split(/\s+/)[0] || 'this driver').slice(0, 20);
+  CHEER.pid = pid; CHEER.mine = cheeredHere(pid); CHEER.own = own; CHEER.first = first;
+  return '<div class="actions">'
+    + (own ? '' : '<button class="btn cheer' + (CHEER.mine ? ' done' : '') + '" id="cheerBtn" onclick="cheer()"' + (CHEER.mine ? ' disabled' : '') + '>' + (CHEER.mine ? 'You cheered' : 'Cheer for ' + esc(first)) + '</button>')
+    + '<button class="btn' + (own ? ' primary' : '') + '" id="shareBtn" onclick="shareLink()">' + (own ? 'Share my page' : 'Share this driver') + '</button></div>'
+    + '<div class="cheers" id="cheerCount" aria-live="polite"></div>';
+}
+function paintCheers() {
+  var el = document.getElementById('cheerCount'), b = document.getElementById('cheerBtn'), n = CHEER.n;
+  if (el) el.innerHTML = n ? '<b>' + n + '</b> ' + (n === 1 ? 'cheer' : 'cheers') : (CHEER.own ? 'No cheers yet. Share your page to get some' : 'Be the first to cheer');
+  if (b) { b.disabled = CHEER.mine || CHEER.busy; b.className = 'btn cheer' + (CHEER.mine ? ' done' : ''); b.textContent = CHEER.mine ? 'You cheered' : 'Cheer for ' + CHEER.first; }
+}
+function loadCheers(pid) {
+  return fetch(DB + '/cheers/' + pid + '.json?shallow=true').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (v) {
+    var keys = v && typeof v === 'object' ? Object.keys(v) : [];
+    CHEER.n = keys.length;
+    var uid = cheerUid();
+    if (uid && keys.indexOf(uid) >= 0) { CHEER.mine = true; rememberCheer(pid); }
+    paintCheers();
+  });
+}
+function authJson(url, body, form) {
+  return fetch(url, { method: 'POST', headers: { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' }, body: body })
+    .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('auth ' + r.status)); });
+}
+// A signed-in anonymous account for this browser: refresh the saved one, else make one.
+function cheerAuth() {
+  var saved = null; try { saved = JSON.parse(localStorage.getItem('dv_cheer_auth') || 'null'); } catch (e) {}
+  var signUp = function () {
+    return authJson('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + API_KEY, '{"returnSecureToken":true}').then(function (j) {
+      try { localStorage.setItem('dv_cheer_auth', JSON.stringify({ uid: j.localId, rt: j.refreshToken })); } catch (e) {}
+      return { uid: j.localId, token: j.idToken };
+    });
+  };
+  if (!saved || !saved.uid || !saved.rt) return signUp();
+  return authJson('https://securetoken.googleapis.com/v1/token?key=' + API_KEY, 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(saved.rt), true)
+    .then(function (j) { return j.user_id === saved.uid ? { uid: j.user_id, token: j.id_token } : signUp(); }, signUp);
+}
+function cheer() {
+  var pid = CHEER.pid;
+  if (!pid || CHEER.mine || CHEER.busy || CHEER.own) return;
+  CHEER.busy = true; CHEER.mine = true; CHEER.n++; paintCheers();   // count it right away; undo if it fails
+  cheerAuth().then(function (a) {
+    return fetch(DB + '/cheers/' + pid + '/' + a.uid + '.json?auth=' + encodeURIComponent(a.token), { method: 'PUT', body: '{".sv":"timestamp"}' })
+      .then(function (r) { if (!r.ok) throw new Error('write ' + r.status); });
+  }).then(function () {
+    CHEER.busy = false; rememberCheer(pid); paintCheers();
+  }, function () {
+    // Refused (already cheered from this account) or offline: re-read before saying anything.
+    CHEER.busy = false; CHEER.mine = false;
+    loadCheers(pid).then(function () { if (!CHEER.mine) { var el = document.getElementById('cheerCount'); if (el) el.textContent = "Couldn't send your cheer. Check your connection and try again."; } });
+  });
+}
+
 /* Is this the viewer's own card? True when this phone's Driven holds the code: the open ride,
    another ride, or another driver on the phone. Only changes the button's wording; the page is
    read-only for everyone. */
@@ -488,6 +562,7 @@ function shareLink() {
           || !!(ent && ent.tier === 'pro' && (ent.status === 'active' || ent.status === 'trialing')
                 && !(ent.gift === true && ent.currentPeriodEnd && Date.now() > ent.currentPeriodEnd));   // a gifted Pro ends on its date
         render(profileId, card, isPro, data, rides);
+        loadCheers(profileId);
       });
   }).catch(function () { show('<div class="msg"><h1>Couldn\'t load</h1>Check your connection and try again.</div>'); });
 })();
