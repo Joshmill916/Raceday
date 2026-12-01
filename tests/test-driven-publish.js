@@ -219,7 +219,7 @@ const check = (name, ok, extra) => {
   await page.waitForTimeout(200);
   const removeLog = await page.evaluate(() => JSON.parse(localStorage.getItem('__remove_log') || '[]'));
   check('deleting a PUBLISHED profile removes both the card and the short-code mapping',
-    removeLog.includes('profiles/prof_shortcode00001') && removeLog.includes('profiles_short/DELME001'), JSON.stringify(removeLog));
+    removeLog.includes('profiles/prof_shortcode00001/card') && removeLog.includes('profiles_short/DELME001'), JSON.stringify(removeLog));
   check('the local profile is wiped either way', await page.evaluate(() => localStorage.getItem('profiles_v1') === null));
 
   console.log('\n=== 8. deleteProfile(): an UNPUBLISHED profile skips Firebase entirely ===');
