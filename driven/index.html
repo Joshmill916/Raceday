@@ -851,9 +851,7 @@ function removeRide(id) {
   republishSiblings().catch(function () {});
   if (p.publishedAt) {
     ensureFirebase().then(function () {
-      var db = firebase.database(), ops = [db.ref('profiles/' + p.profileId).remove()];
-      if (p.shortCode) ops.push(db.ref('profiles_short/' + p.shortCode).remove());
-      return Promise.all(ops);
+      return removePublished(firebase.database(), p);
     }).catch(function () {});
   }
   renderSettings(); renderRideBar();
@@ -1210,6 +1208,15 @@ function publishCard(silent) {
       ? "Couldn't publish — your card was rejected by the server. Check that every field is a reasonable length and try again."
       : "Couldn't publish — check your internet connection and try again.");
     throw e;
+  });
+}
+/* Deleting a card (2026-12-01): the rules let a phone write profiles/<id>/card but not profiles/<id>
+   (entitlement under it is server-only), so removing profiles/<id> was always refused while the link code
+   removal went through: two cards deleted Nov 30 stayed online with no link code. Remove the card itself,
+   and drop the link code only once the card is gone, so a failed delete leaves both in place. */
+function removePublished(db, p) {
+  return db.ref('profiles/' + p.profileId + '/card').remove().then(function () {
+    if (p.shortCode) return db.ref('profiles_short/' + p.shortCode).remove();
   });
 }
 function publishNow() { publishCard(false).catch(function () {}); }
@@ -2871,12 +2878,8 @@ function deleteProfile() {
   var published = rideList().filter(function (p) { return p.publishedAt; });
   if (published.length) {
     ensureFirebase().then(function () {
-      var db = firebase.database(), ops = [];
-      published.forEach(function (p) {
-        ops.push(db.ref('profiles/' + p.profileId).remove());
-        if (p.shortCode) ops.push(db.ref('profiles_short/' + p.shortCode).remove());
-      });
-      return Promise.all(ops);
+      var db = firebase.database();
+      return Promise.all(published.map(function (p) { return removePublished(db, p); }));
     }).then(wipe, wipe);
   } else wipe();
 }
@@ -2887,7 +2890,7 @@ function deleteProfile() {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-11-22.v28';
+const APP_VERSION = '2026-12-01.v29';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).

@@ -174,8 +174,8 @@ const PHOTO = 'data:image/jpeg;base64,' + Buffer.from('photo-bytes').toString('b
   const sprint = await page.evaluate(() => ({ id: P.profileId, code: P.shortCode }));
   await page.evaluate((id) => removeRide(id), sprint.id);
   await settle();
-  const s5b = await page.evaluate((sp) => ({ n: rideList().length, open: P.profileId, gone: !(('profiles/' + sp.id) in window.__db), short: !(('profiles_short/' + sp.code) in window.__db), removes: window.__removes, kart: window.__db['profiles/prof_ridestest01/card'].rides }), sprint);
-  check('removing a ride deletes its card and link code', s5b.n === 2 && s5b.removes.indexOf('profiles/' + sprint.id) >= 0 && s5b.removes.indexOf('profiles_short/' + sprint.code) >= 0, JSON.stringify(s5b.removes));
+  const s5b = await page.evaluate((sp) => ({ n: rideList().length, open: P.profileId, gone: !(('profiles/' + sp.id + '/card') in window.__db), short: !(('profiles_short/' + sp.code) in window.__db), removes: window.__removes, kart: window.__db['profiles/prof_ridestest01/card'].rides }), sprint);
+  check('removing a ride deletes its card and link code', s5b.n === 2 && s5b.removes.indexOf('profiles/' + sprint.id + '/card') >= 0 && s5b.removes.indexOf('profiles/' + sprint.id) < 0 && s5b.removes.indexOf('profiles_short/' + sprint.code) >= 0, JSON.stringify(s5b.removes));
   check('removing the open ride opens the first one', s5b.open === PID);
   check('the other cards stop listing it', s5b.kart.indexOf(sprint.code) < 0, s5b.kart);
   check('the first ride can\'t be removed', await page.evaluate(() => { removeRide(ACCT.primaryId); return rideList().length === 2; }) && !/onclick="removeRide\('prof_ridestest01'\)"/.test(await page.evaluate(() => document.getElementById('page-settings').innerHTML)));
@@ -230,8 +230,19 @@ const PHOTO = 'data:image/jpeg;base64,' + Buffer.from('photo-bytes').toString('b
   await page.waitForTimeout(800);   // deleteProfile() reloads the page when it's done
   const s9 = await page.evaluate(() => ({ removes: JSON.parse(sessionStorage.getItem('removes') || '[]'), keys: [localStorage.getItem('profiles_v1'), localStorage.getItem('profiles_rides_v1')] }));
   check('the warning says how many rides', /all 2 rides/.test(dialogs[0] || ''), dialogs[0]);
-  check('both cards and both link codes are removed', ['profiles/prof_latecode001', 'profiles/prof_kartcode001', 'profiles_short/LATECODE', 'profiles_short/KARTCODE'].every(p => s9.removes.indexOf(p) >= 0), JSON.stringify(s9.removes));
+  check('both cards and both link codes are removed', ['profiles/prof_latecode001/card', 'profiles/prof_kartcode001/card', 'profiles_short/LATECODE', 'profiles_short/KARTCODE'].every(p => s9.removes.indexOf(p) >= 0) && s9.removes.every(p => !/^profiles\/[^/]+$/.test(p)), JSON.stringify(s9.removes));
   check('nothing left on the device', s9.keys[0] === null && s9.keys[1] === null);
+  // Why the paths matter (2026-12-01): the mock above accepts any remove, but the real rules only let a phone
+  // write profiles/<id>/card, so a bare profiles/<id> remove was refused while the link code went, leaving
+  // cards online with no link code. Pin both halves: the rules, and the order (link code only after the card).
+  const profRules = JSON.parse(fs.readFileSync(path.join(ROOT, 'database.rules.json'), 'utf8')).rules.profiles.$id;
+  check('rules: a phone can delete its card but not profiles/<id> itself', profRules['.write'] === undefined && profRules.card['.write'] === true);
+  const s9b = await page.evaluate(() => {
+    var log = [];
+    var db = { ref: function (p) { return { remove: function () { log.push(p); return /\/card$/.test(p) ? Promise.reject(new Error('PERMISSION_DENIED')) : Promise.resolve(); } }; } };
+    return removePublished(db, { profileId: 'prof_x', shortCode: 'XCODE' }).then(() => 'ok', () => log);
+  });
+  check('a refused card delete keeps the link code', Array.isArray(s9b) && s9b.length === 1 && s9b[0] === 'profiles/prof_x/card', JSON.stringify(s9b));
 
   // ============================================================================
   console.log('\n=== 10. Public page ride tabs ===');
