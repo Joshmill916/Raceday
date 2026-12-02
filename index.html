@@ -238,6 +238,10 @@ img{max-width:100%;height:auto;display:block}
   margin:0 auto;
 }
 
+.night-video{display:block;width:100%;max-width:320px;margin:0 auto;aspect-ratio:9/16;border-radius:18px;background:#0b0b0d;box-shadow:0 40px 80px -30px rgba(0,0,0,.6)}
+.night-sound{display:block;margin:14px auto 0;font-family:var(--mono);font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;background:none;border:1px solid currentColor;border-radius:999px;padding:8px 16px;color:inherit;cursor:pointer;opacity:.8}
+.night-sound:focus-visible{outline:3px solid var(--clay-bright);outline-offset:3px}
+
 /* ---------- Stat strip ---------- */
 .stat-strip{
   border-top:1px solid var(--line-dark);
@@ -471,6 +475,37 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     <div class="stat"><div class="num tabular">Offline</div><div class="lbl">Works when Wi-Fi drops</div></div>
   </div>
 </section>
+
+<section class="band mid" id="night">
+  <div class="wrap">
+    <div class="eyebrow"><span class="flag"></span>One race night</div>
+    <div class="feature">
+      <div class="feature-copy fade-up">
+        <h2>Start to finish, by the clock.</h2>
+        <p class="body-copy">Sign-up and the pill draw, heats, lineups on the TV, finishes tapped in, the timing file loaded, the feature, and season points already done when the night ends. All of it in 45 seconds.</p>
+        <p class="body-copy muted" style="font-size:.9rem">App screens show a sample night with demo data. The racing is real.</p>
+        <div class="cta-row">
+          <a class="btn" href="/raceday2/?demo=1">Try the live demo <span class="btn-arrow">→</span></a>
+        </div>
+      </div>
+      <div class="feature-shot fade-up d1">
+        <video class="night-video" id="nightVideo" src="img/race-night.mp4" poster="img/race-night-poster.jpg" width="720" height="1280" muted loop playsinline preload="none" aria-label="A 45-second walk through one race night in RaceDay: sign-up, heats, TV lineups, scoring, timing import, the feature and season points, with racing footage."></video>
+        <button class="night-sound" id="nightSound" type="button" aria-pressed="false">Sound on</button>
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+(function () {
+  var v = document.getElementById('nightVideo'), b = document.getElementById('nightSound');
+  if (!v) return;
+  // Loads only when scrolled into view, so the page stays light; plays muted, pauses when off screen.
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } else v.pause(); }); }, { threshold: 0.35 }).observe(v);
+  } else { v.setAttribute('controls', ''); }
+  b.addEventListener('click', function () { v.muted = !v.muted; if (!v.muted) { v.currentTime = 0; var p = v.play(); if (p && p.catch) p.catch(function () {}); } b.textContent = v.muted ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', String(!v.muted)); });
+})();
+</script>
 
 <section class="band" id="gate">
   <div class="wrap">
