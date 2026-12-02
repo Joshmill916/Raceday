@@ -141,7 +141,12 @@ const PID = 'prof_casey047abc', CODE = 'CASEY047';
   page.on('pageerror', e => { errors.push(e.message); console.log('  ⚠️ page error:', e.message); });
   page.on('dialog', d => d.accept());
   await page.route(/firebaseio\.com|gstatic\.com|cloudfunctions\.net|cloudflareinsights|script\.google\.com/, r => r.abort());
-  await page.addInitScript(() => { navigator.share = d => { window.__shared = d; return Promise.resolve(); }; });
+  await page.addInitScript(() => {
+    navigator.share = d => { window.__shared = d; return window.__shareCancel ? Promise.reject(new Error('AbortError')) : Promise.resolve(); };
+    // Count share taps like the live app would (sendUsage is off on localhost without this).
+    localStorage.setItem('rd_count_local', '1'); window.__beacons = [];
+    navigator.sendBeacon = (u, b) => { window.__beacons.push(JSON.parse(b)); return true; };
+  });
   await page.goto(base + 'driven/index.html', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(300);
   await page.evaluate(() => {
     localStorage.clear(); $id('obName').value = 'Casey Rivera'; completeOnboarding();
@@ -173,6 +178,19 @@ const PID = 'prof_casey047abc', CODE = 'CASEY047';
   check('a card that is not live shows no cheers box', (await page.evaluate(() => $id('cheersHome').innerText)).trim() === '');
   await page.evaluate(() => { P.publishedAt = Date.now(); sharePublicPage(); });
   const sh = await page.evaluate(() => window.__shared);
+  // The cheers box asks for the share right next to the count, and every tap is counted.
+  await page.evaluate(() => { window.__db['cheers/prof_casey047abc'] = { u1: { n: 1, at: 1 } }; CHEERS = { pid: '', n: 0, fresh: 0, loaded: false }; nav('home'); localStorage.setItem('rd_count_local', '1'); return pullCheers(); });
+  check('the cheers box has its own Share my page button', await page.evaluate(() => !!$id('cheersHome').querySelector('button.cheer-share') && /1 new cheer since you last looked\. Share again/i.test($id('cheersHome').innerText)), await page.evaluate(() => $id('cheersHome').innerText));
+  await page.evaluate(() => { window.__beacons = []; $id('cheersHome').querySelector('button.cheer-share').click(); });
+  await page.waitForTimeout(100);
+  let bc = await page.evaluate(() => window.__beacons);
+  check('a share from the cheers box is counted as driven-share share:cheers:shared', bc.length === 1 && bc[0].event === 'driven-share' && /share:cheers:shared/.test(bc[0].features) && bc[0].track === 'DRIVEN', JSON.stringify(bc));
+  check('the share row carries no name, code or link', !/Casey|CASEY047|prof_/.test(JSON.stringify(bc)), JSON.stringify(bc));
+  await page.evaluate(() => { window.__beacons = []; window.__shareCancel = true; sharePublicPage('home'); });
+  await page.waitForTimeout(100);
+  bc = await page.evaluate(() => window.__beacons);
+  check('a cancelled share is counted as cancelled', bc.length === 1 && /share:home:cancelled/.test(bc[0].features), JSON.stringify(bc));
+  await page.evaluate(() => { window.__shareCancel = false; window.__beacons = []; });
   check('Share carries "Tap Cheer to cheer me on"', sh && /Tap Cheer to cheer me on/.test(sh.text) && /\/d\/CASEY047$/.test(sh.url), JSON.stringify(sh));
   const rm = await page.evaluate(() => removePublished(firebase.database(), { profileId: 'prof_casey047abc', shortCode: 'CASEY047' }).then(() => window.__removes));
   check('deleting a card removes its cheers after the card', rm[0] === 'profiles/prof_casey047abc/card' && rm.indexOf('cheers/prof_casey047abc') > 0, JSON.stringify(rm));
