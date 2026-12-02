@@ -297,6 +297,8 @@
   .cheer-card { margin-top: 16px; display: flex; align-items: center; gap: 14px; background: var(--ink-1); border-left: 4px solid #ffc400; border-radius: 12px; padding: 12px 14px; color: var(--td); }
   .cheer-n { font: 800 40px/1 var(--display); color: #ffc400; min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
   .cheer-card b { display: block; font: 800 17px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .cheer-card .cheer-body { flex: 1; min-width: 0; }
+  .cheer-card .cheer-share, body.dp-dark .page.active .cheer-card .btn.cheer-share { margin-top: 10px; background: #ffc400; color: #14161b; border-color: #ffc400; font-weight: 800; }
   .cheer-card span { display: block; font-size: 13px; color: var(--td-mute); margin-top: 2px; line-height: 1.4; }
   .cheer-card .cheer-new { display: inline-block; font-style: normal; margin-left: 6px; background: #ffc400; color: #14161b; font: 800 11px var(--display); letter-spacing: .1em; padding: 1px 7px; border-radius: 5px; vertical-align: 2px; }
   /* Racing today: the driver's own night, posted by the track */
@@ -1308,11 +1310,19 @@ function publicPageUrl() { return new URL('../d/?' + encodeURIComponent(P.shortC
 // "View" keeps the direct link, it skips the extra hop.
 var CARD_LINK_BASE = 'https://raceday-d32dd.web.app/d/';
 function shareCardUrl() { return CARD_LINK_BASE + encodeURIComponent(P.shortCode); }
-function sharePublicPage() {
-  var url = shareCardUrl();
-  if (navigator.share) { navigator.share({ title: P.driver.name + ' — Driven', text: CHEER_SHARE_TEXT, url: url }).catch(function () {}); return; }
-  if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { alert('Link copied.'); }).catch(function () { prompt('Copy this link:', url); });
-  else prompt('Copy this link:', url);
+// where = which button ('home', 'cheers', 'card'). Every tap is counted (sendUsage 'driven-share',
+// features 'share:<where>:<shared|cancelled|copied|shown>') so the owner can see whether drivers
+// share their page, the thing that brings cheers in (2026-12-02).
+function sharePublicPage(where) {
+  var url = shareCardUrl(), src = String(where || 'home').replace(/[^a-z]/g, '').slice(0, 12) || 'home';
+  var log = function (how) { sendUsage('driven-share', { features: usageFeatures() + ',share:' + src + ':' + how }); };
+  if (navigator.share) {
+    Promise.resolve(navigator.share({ title: P.driver.name + ' — Driven', text: CHEER_SHARE_TEXT, url: url }))
+      .then(function () { log('shared'); }, function () { log('cancelled'); });
+    return;
+  }
+  if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { log('copied'); alert('Link copied.'); }).catch(function () { log('shown'); prompt('Copy this link:', url); });
+  else { log('shown'); prompt('Copy this link:', url); }
 }
 
 /* ---------- Onboarding ---------- */
@@ -1813,7 +1823,7 @@ function renderHome() {
   var h = dpHero(isPro)
     + '<div class="dp-actions">'
     + (P.publishedAt && P.shortCode
-        ? '<button class="btn btn-primary" onclick="sharePublicPage()">Share my page</button><a class="btn" href="' + esc(publicPageUrl()) + '" target="_blank" rel="noopener">View</a>'
+        ? '<button class="btn btn-primary" onclick="sharePublicPage(\'home\')">Share my page</button><a class="btn" href="' + esc(publicPageUrl()) + '" target="_blank" rel="noopener">View</a>'
         : '<button class="btn btn-primary" onclick="publishNow()">' + (P.goLive ? 'Try again' : 'Make my card live') + '</button>')
     + '</div>';
   h += '<div class="pub-fail-slot">' + publishFailHtml() + '</div>' + notLiveHtml();
@@ -1900,7 +1910,7 @@ function renderCard() {
       + '<div class="pub-status" style="word-break:break-all;margin:0 0 10px">' + esc(shareCardUrl()) + '</div>'
       + '<div style="display:flex;gap:8px">'
       + '<a class="btn" style="flex:1;text-align:center" href="' + esc(publicPageUrl()) + '" target="_blank" rel="noopener">View</a>'
-      + '<button class="btn btn-primary" style="flex:1" onclick="sharePublicPage()">' + (navigator.share ? 'Share' : 'Copy link') + '</button>'
+      + '<button class="btn btn-primary" style="flex:1" onclick="sharePublicPage(\'card\')">' + (navigator.share ? 'Share' : 'Copy link') + '</button>'
       + '</div></div>';
   }
 
@@ -2931,13 +2941,18 @@ function autoCheers() {
   cheersAsked = { pid: P.profileId, at: Date.now() };
   pullCheers();
 }
+// The box always ends with its own Share button: sharing the page is how cheers come in, so the
+// ask sits right next to the count (2026-12-02).
 function cheersHtml() {
   if (!P || !P.publishedAt || !P.shortCode || CHEERS.pid !== P.profileId || !CHEERS.loaded) return '';
-  var n = CHEERS.n;
-  if (!n) return '<div class="cheer-card"><div class="cheer-n">0</div><div><b>Cheers</b><span>Share your page. Friends and fans can cheer you on with one tap, no app needed.</span></div></div>';
-  return '<div class="cheer-card"><div class="cheer-n">' + n + '</div><div><b>' + (n === 1 ? 'Cheer' : 'Cheers')
-    + (CHEERS.fresh ? '<em class="cheer-new">' + CHEERS.fresh + ' NEW</em>' : '') + '</b>'
-    + '<span>' + (CHEERS.fresh ? CHEERS.fresh + (CHEERS.fresh === 1 ? ' new cheer' : ' new cheers') + ' since you last looked.' : 'Fans can cheer you once a day.') + ' Share your page to get more.</span></div></div>';
+  var n = CHEERS.n, f = CHEERS.fresh;
+  var msg = !n ? 'Share your page. Friends and fans can cheer you on with one tap, no app needed.'
+    : f ? f + (f === 1 ? ' new cheer' : ' new cheers') + ' since you last looked. Share again to get more.'
+    : 'Fans can cheer you once a day. Share your page after every race to get more.';
+  return '<div class="cheer-card"><div class="cheer-n">' + n + '</div><div class="cheer-body"><b>' + (n === 1 ? 'Cheer' : 'Cheers')
+    + (f ? '<em class="cheer-new">' + f + ' NEW</em>' : '') + '</b>'
+    + '<span>' + msg + '</span>'
+    + '<button class="btn cheer-share" onclick="sharePublicPage(\'cheers\')">Share my page</button></div></div>';
 }
 
 /* ---------- Usage reporting ---------- */
@@ -2946,7 +2961,7 @@ function cheersHtml() {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-01.v31';
+const APP_VERSION = '2026-12-02.v32';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
