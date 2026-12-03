@@ -179,10 +179,10 @@ profile that follows them across every RaceDay track they race at.
   page shows the total, no button. Driven Home shows the total + "N NEW" since this phone last looked (`pullCheers`/`cheersHtml`,
   `dv_cheer_total_seen`; first look counts none as new); Share sends "Tap Cheer to cheer me on". A plain-number entry (first
   version, Dec 1 only) counts as one cheer. Why: 53 cards but ~16 owners ever came back. Guard: `tests/test-driven-cheers.js`
-  **Share asks + counting** (2026-12-02): the cheers box has its own yellow "Share my page" ("N new cheers… Share again to get
-  more"). Every Share tap sends usage `driven-share` with features `share:<home|cheers|card>:<shared|cancelled|copied|shown>`
+  **Share asks + counting** (2026-12-02): the cheers box asks in words ("N new cheers… Share again to get
+  more"); its own Share button was removed 12/3 (Josh: one Share on Home). Every Share tap sends usage `driven-share` with features `share:<home|cheers|card>:<shared|cancelled|copied|shown>`
   (`sharePublicPage(where)`), so the sheet shows whether drivers share their page. No name/code/link in the row.
-  **Facebook button** (2026-12-03): the phone's share sheet often has no Facebook (iPhone), so every Share (Home, Card, cheers box,
+  **Facebook button** (2026-12-03): the phone's share sheet often has no Facebook (iPhone), so every Share (Home, Card,
   `/d/`) has a blue Facebook button → `facebook.com/sharer/sharer.php?u=<picture link>` (`shareFacebook(where)`, counted `share:<where>:facebook`).
 - **Add to home screen** (2026-11-09): Home + Settings card (`installCardHtml`). Android/Chrome fires the saved
   `beforeinstallprompt`; iPhone shows Share → Add to Home Screen steps. Hidden when standalone; "Not now" hides it on
