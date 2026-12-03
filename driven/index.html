@@ -299,8 +299,6 @@
   .cheer-card b { display: block; font: 800 17px var(--display); letter-spacing: .06em; text-transform: uppercase; }
   .cheer-card .cheer-body { flex: 1; min-width: 0; }
   .btn.btn-fb, body.dp-dark .page.active .btn.btn-fb { background: #1877f2; color: #fff; border-color: #1877f2; font-weight: 700; }
-  .cheer-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-  .cheer-card .cheer-share, body.dp-dark .page.active .cheer-card .btn.cheer-share { margin-top: 10px; background: #ffc400; color: #14161b; border-color: #ffc400; font-weight: 800; }
   .cheer-card span { display: block; font-size: 13px; color: var(--td-mute); margin-top: 2px; line-height: 1.4; }
   .cheer-card .cheer-new { display: inline-block; font-style: normal; margin-left: 6px; background: #ffc400; color: #14161b; font: 800 11px var(--display); letter-spacing: .1em; padding: 1px 7px; border-radius: 5px; vertical-align: 2px; }
   /* Racing today: the driver's own night, posted by the track */
@@ -2954,8 +2952,7 @@ function autoCheers() {
   cheersAsked = { pid: P.profileId, at: Date.now() };
   pullCheers();
 }
-// The box always ends with its own Share button: sharing the page is how cheers come in, so the
-// ask sits right next to the count (2026-12-02).
+// The box asks for a share in words only; Home has one Share (+ Facebook) at the top (2026-12-03).
 function cheersHtml() {
   if (!P || !P.publishedAt || !P.shortCode || CHEERS.pid !== P.profileId || !CHEERS.loaded) return '';
   var n = CHEERS.n, f = CHEERS.fresh;
@@ -2965,7 +2962,7 @@ function cheersHtml() {
   return '<div class="cheer-card"><div class="cheer-n">' + n + '</div><div class="cheer-body"><b>' + (n === 1 ? 'Cheer' : 'Cheers')
     + (f ? '<em class="cheer-new">' + f + ' NEW</em>' : '') + '</b>'
     + '<span>' + msg + '</span>'
-    + '<div class="cheer-btns"><button class="btn cheer-share" onclick="sharePublicPage(\'cheers\')">Share my page</button>' + fbBtn('cheers', ' style="margin-top:10px"') + '</div></div></div>';
+    + '</div></div>';
 }
 
 /* ---------- Usage reporting ---------- */
@@ -2974,7 +2971,7 @@ function cheersHtml() {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-03.v33';
+const APP_VERSION = '2026-12-03.v34';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
