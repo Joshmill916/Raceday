@@ -182,6 +182,8 @@ profile that follows them across every RaceDay track they race at.
   **Share asks + counting** (2026-12-02): the cheers box has its own yellow "Share my page" ("N new cheers… Share again to get
   more"). Every Share tap sends usage `driven-share` with features `share:<home|cheers|card>:<shared|cancelled|copied|shown>`
   (`sharePublicPage(where)`), so the sheet shows whether drivers share their page. No name/code/link in the row.
+  **Facebook button** (2026-12-03): the phone's share sheet often has no Facebook (iPhone), so every Share (Home, Card, cheers box,
+  `/d/`) has a blue Facebook button → `facebook.com/sharer/sharer.php?u=<picture link>` (`shareFacebook(where)`, counted `share:<where>:facebook`).
 - **Add to home screen** (2026-11-09): Home + Settings card (`installCardHtml`). Android/Chrome fires the saved
   `beforeinstallprompt`; iPhone shows Share → Add to Home Screen steps. Hidden when standalone; "Not now" hides it on
   Home only (`dv_install_hide`). Guard: `tests/test-driven-install.js`

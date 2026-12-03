@@ -49,13 +49,14 @@ location.replace('https://'+location.host+location.pathname+location.search+loca
   .name { font: 800 32px/0.95 var(--display); text-transform: uppercase; letter-spacing: .01em; }
   .badge { display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 5px; background: var(--team); color: #fff; font: 800 12px var(--display); letter-spacing: .12em; vertical-align: 5px; }
   .meta { margin-top: 6px; }
-  .actions { display: flex; gap: 8px; padding: 14px 16px 0; }
+  .actions { display: flex; gap: 8px; padding: 14px 16px 0; flex-wrap: wrap; }
   .btn { flex: 1; text-align: center; padding: 11px; border-radius: 10px; font: 700 14px var(--display); letter-spacing: .1em; text-transform: uppercase; border: 1px solid rgba(255,255,255,.22); background: transparent; color: var(--td); cursor: pointer; text-decoration: none; }
   .btn.primary { background: var(--team); border-color: var(--team); color: #fff; }
   /* Cheer (2026-12-01): one tap, one per phone per driver, count only */
   .btn.cheer { background: var(--plate); border-color: var(--plate); color: #14161b; }
   .btn.cheer.done { background: transparent; border-color: var(--plate); color: var(--plate); cursor: default; }
   .btn.cheer:disabled { opacity: 1; }
+  .btn.fb { background: #1877f2; border-color: #1877f2; color: #fff; }
   .cheers { padding: 8px 16px 0; font: 700 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--td-mute); min-height: 23px; }
   .cheers b { color: var(--plate); font-size: 15px; }
 
@@ -472,7 +473,8 @@ function cheerActions(pid, name) {
   CHEER.pid = pid; CHEER.own = own; CHEER.first = first; CHEER.lastAt = Number(localCheers()[pid]) || 0;
   return '<div class="actions">'
     + (own ? '' : '<button class="btn cheer" id="cheerBtn" onclick="cheer()">Cheer for ' + esc(first) + '</button>')
-    + '<button class="btn' + (own ? ' primary' : '') + '" id="shareBtn" onclick="shareLink()">' + (own ? 'Share my page' : 'Share this driver') + '</button></div>'
+    + '<button class="btn' + (own ? ' primary' : '') + '" id="shareBtn" onclick="shareLink()">' + (own ? 'Share my page' : 'Share this driver') + '</button>'
+    + '<button class="btn fb" onclick="shareFb()">Facebook</button></div>'
     + '<div class="cheers" id="cheerCount" aria-live="polite"></div>';
 }
 function paintCheers() {
@@ -550,6 +552,13 @@ function shareLink() {
   if (navigator.share) { navigator.share({ title: document.title, url: url }).catch(function () {}); return; }
   if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { alert('Link copied.'); }).catch(function () { prompt('Copy this link:', url); });
   else prompt('Copy this link:', url);
+}
+
+// Facebook's own share page: the share sheet often has no Facebook on iPhone.
+function shareFb() {
+  var code = codeFromUrl();
+  var url = code ? CARD_LINK_BASE + encodeURIComponent(code) : location.href.split('#')[0];
+  window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url), '_blank', 'noopener');
 }
 
 (function backLabel() {

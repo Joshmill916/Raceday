@@ -298,6 +298,8 @@
   .cheer-n { font: 800 40px/1 var(--display); color: #ffc400; min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
   .cheer-card b { display: block; font: 800 17px var(--display); letter-spacing: .06em; text-transform: uppercase; }
   .cheer-card .cheer-body { flex: 1; min-width: 0; }
+  .btn.btn-fb, body.dp-dark .page.active .btn.btn-fb { background: #1877f2; color: #fff; border-color: #1877f2; font-weight: 700; }
+  .cheer-btns { display: flex; gap: 8px; flex-wrap: wrap; }
   .cheer-card .cheer-share, body.dp-dark .page.active .cheer-card .btn.cheer-share { margin-top: 10px; background: #ffc400; color: #14161b; border-color: #ffc400; font-weight: 800; }
   .cheer-card span { display: block; font-size: 13px; color: var(--td-mute); margin-top: 2px; line-height: 1.4; }
   .cheer-card .cheer-new { display: inline-block; font-style: normal; margin-left: 6px; background: #ffc400; color: #14161b; font: 800 11px var(--display); letter-spacing: .1em; padding: 1px 7px; border-radius: 5px; vertical-align: 2px; }
@@ -1325,6 +1327,17 @@ function sharePublicPage(where) {
   else { log('shown'); prompt('Copy this link:', url); }
 }
 
+// Facebook only shows in the phone's share sheet when its app offers itself there (often not on
+// iPhone), so every Share also gets a Facebook button: Facebook's own share page with the picture link.
+function shareFacebook(where) {
+  var src = String(where || 'home').replace(/[^a-z]/g, '').slice(0, 12) || 'home';
+  sendUsage('driven-share', { features: usageFeatures() + ',share:' + src + ':facebook' });
+  window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shareCardUrl()), '_blank', 'noopener');
+}
+function fbBtn(where, extra) {
+  return '<button class="btn btn-fb"' + (extra || '') + ' onclick="shareFacebook(\'' + where + '\')">Facebook</button>';
+}
+
 /* ---------- Onboarding ---------- */
 function openOnboarding() { $id('onboardModal').style.display = 'flex'; }
 function completeOnboarding() {
@@ -1823,7 +1836,7 @@ function renderHome() {
   var h = dpHero(isPro)
     + '<div class="dp-actions">'
     + (P.publishedAt && P.shortCode
-        ? '<button class="btn btn-primary" onclick="sharePublicPage(\'home\')">Share my page</button><a class="btn" href="' + esc(publicPageUrl()) + '" target="_blank" rel="noopener">View</a>'
+        ? '<button class="btn btn-primary" onclick="sharePublicPage(\'home\')">Share my page</button>' + fbBtn('home') + '<a class="btn" href="' + esc(publicPageUrl()) + '" target="_blank" rel="noopener">View</a>'
         : '<button class="btn btn-primary" onclick="publishNow()">' + (P.goLive ? 'Try again' : 'Make my card live') + '</button>')
     + '</div>';
   h += '<div class="pub-fail-slot">' + publishFailHtml() + '</div>' + notLiveHtml();
@@ -1910,7 +1923,7 @@ function renderCard() {
       + '<div class="pub-status" style="word-break:break-all;margin:0 0 10px">' + esc(shareCardUrl()) + '</div>'
       + '<div style="display:flex;gap:8px">'
       + '<a class="btn" style="flex:1;text-align:center" href="' + esc(publicPageUrl()) + '" target="_blank" rel="noopener">View</a>'
-      + '<button class="btn btn-primary" style="flex:1" onclick="sharePublicPage(\'card\')">' + (navigator.share ? 'Share' : 'Copy link') + '</button>'
+      + '<button class="btn btn-primary" style="flex:1" onclick="sharePublicPage(\'card\')">' + (navigator.share ? 'Share' : 'Copy link') + '</button>' + fbBtn('card', ' style="flex:1"')
       + '</div></div>';
   }
 
@@ -2952,7 +2965,7 @@ function cheersHtml() {
   return '<div class="cheer-card"><div class="cheer-n">' + n + '</div><div class="cheer-body"><b>' + (n === 1 ? 'Cheer' : 'Cheers')
     + (f ? '<em class="cheer-new">' + f + ' NEW</em>' : '') + '</b>'
     + '<span>' + msg + '</span>'
-    + '<button class="btn cheer-share" onclick="sharePublicPage(\'cheers\')">Share my page</button></div></div>';
+    + '<div class="cheer-btns"><button class="btn cheer-share" onclick="sharePublicPage(\'cheers\')">Share my page</button>' + fbBtn('cheers', ' style="margin-top:10px"') + '</div></div></div>';
 }
 
 /* ---------- Usage reporting ---------- */
@@ -2961,7 +2974,7 @@ function cheersHtml() {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-02.v32';
+const APP_VERSION = '2026-12-03.v33';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
