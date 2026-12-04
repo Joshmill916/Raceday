@@ -2645,6 +2645,9 @@ function pullRaceDayResults() {
   }).then(function (snap) {
     var tracks = snap.val() || {};
     var trackIds = Object.keys(tracks);
+    // A track that took a driver off entirely also drops the profileTracks link (2026-12-04), so
+    // also look at every track this phone has RaceDay results from, linked or not.
+    P.raceResults.forEach(function (x) { if (x.source === 'raceday' && x.trackId && trackIds.indexOf(x.trackId) < 0) trackIds.push(x.trackId); });
     if (!trackIds.length) return 0;
     return Promise.all(trackIds.map(function (trackId) {
       return firebase.database().ref('results/' + trackId).once('value').then(function (rsnap) {
@@ -2655,8 +2658,8 @@ function pullRaceDayResults() {
       perTrack.forEach(function (t) {
         // Keep what the track says (2026-11-14): a corrected finish or points updates here, and a
         // result the track took back (shared to the wrong card, or the whole night withdrawn) is
-        // removed. Only 'raceday' results, and only when this track's results read back with data —
-        // an empty or failed read never removes anything.
+        // removed. Only 'raceday' results. A read that came back (even empty: the track removed
+        // everything, 2026-12-04) is what the track says; a failed read rejects and changes nothing.
         var mine = {};
         Object.keys(t.data).forEach(function (date) {
           var byClass = t.data[date] || {};
@@ -2665,11 +2668,10 @@ function pullRaceDayResults() {
             Object.keys(byDriver).forEach(function (k) { var row = byDriver[k]; if (row && row.profileId === P.profileId) mine[date + '|' + className] = row; });
           });
         });
-        var hasData = Object.keys(t.data).length > 0;
         P.raceResults = P.raceResults.filter(function (x) {
           if (x.source !== 'raceday' || x.trackId !== t.trackId) return true;
           var row = mine[x.date + '|' + x.class];
-          if (!row) { if (hasData) { fixed++; return false; } return true; }
+          if (!row) { fixed++; return false; }
           var pos = typeof row.position === 'number' ? row.position : null, pts = typeof row.points === 'number' ? row.points : null;
           if (x.position !== pos || x.points !== pts) { x.position = pos; x.points = pts; fixed++; }
           return true;
@@ -2699,7 +2701,7 @@ function pullRaceDayResults() {
       });
       if (added || fixed) save();
       if (fixed) {
-        resultsToast(fixed === 1 ? 'The track corrected one of your results' : 'The track corrected ' + fixed + ' of your results');
+        resultsToast(fixed === 1 ? 'The track updated one of your results' : 'The track updated ' + fixed + ' of your results');
         if (!added) { var cur = document.querySelector('.nav button.active'); nav(cur ? cur.dataset.page : 'home'); }
       }
       return added;
@@ -2971,7 +2973,7 @@ function cheersHtml() {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-03.v34';
+const APP_VERSION = '2026-12-04.v35';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).

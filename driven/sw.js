@@ -1,7 +1,7 @@
 /* Driven service worker — installability + offline app shell.
    Network-first for the page so updates always flow when online;
    cache-first for icons/manifest. Mirrors /sw.js at repo root. */
-const CACHE = 'driven-v34';
+const CACHE = 'driven-v35';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-driven.png'];
 
 self.addEventListener('install', e => {
