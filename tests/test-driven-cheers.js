@@ -182,7 +182,7 @@ const PID = 'prof_casey047abc', CODE = 'CASEY047';
   const sh = await page.evaluate(() => window.__shared);
   // Home has ONE Share (+ Facebook) at the top; the cheers box asks in words only. Every tap is counted.
   await page.evaluate(() => { window.__db['cheers/prof_casey047abc'] = { u1: { n: 1, at: 1 } }; CHEERS = { pid: '', n: 0, fresh: 0, loaded: false }; nav('home'); localStorage.setItem('rd_count_local', '1'); return pullCheers(); });
-  check('the cheers box asks for a share but has no buttons of its own', await page.evaluate(() => !$id('cheersHome').querySelector('button') && /1 new cheer since you last looked\. Share again/i.test($id('cheersHome').innerText)), await page.evaluate(() => $id('cheersHome').innerText));
+  check('the cheers box asks for a share but has no buttons of its own', await page.evaluate(() => !$id('cheersHome').querySelector('.cheer-card button') && !/share/i.test([...$id('cheersHome').querySelectorAll('button')].map(b => b.textContent).join(' ')) && /1 new cheer since you last looked\. Share again/i.test($id('cheersHome').innerText)), await page.evaluate(() => $id('cheersHome').innerText));
   check('Home has exactly one Share and one Facebook button', await page.evaluate(() => [...$id('page-home').querySelectorAll('button')].filter(b => /share my page/i.test(b.textContent)).length === 1 && $id('page-home').querySelectorAll('button.btn-fb').length === 1));
   await page.evaluate(() => { window.__beacons = []; [...$id('page-home').querySelectorAll('button')].find(b => /share my page/i.test(b.textContent)).click(); });
   await page.waitForTimeout(100);

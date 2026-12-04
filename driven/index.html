@@ -298,6 +298,8 @@
   .cheer-n { font: 800 40px/1 var(--display); color: #ffc400; min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
   .cheer-card b { display: block; font: 800 17px var(--display); letter-spacing: .06em; text-transform: uppercase; }
   .cheer-card .cheer-body { flex: 1; min-width: 0; }
+  .cheer-alerts { margin-top: 8px; }
+  .cheer-alerts .btn { width: 100%; }
   .btn.btn-fb, body.dp-dark .page.active .btn.btn-fb { background: #1877f2; color: #fff; border-color: #1877f2; font-weight: 700; }
   .cheer-card span { display: block; font-size: 13px; color: var(--td-mute); margin-top: 2px; line-height: 1.4; }
   .cheer-card .cheer-new { display: inline-block; font-style: normal; margin-left: 6px; background: #ffc400; color: #14161b; font: 800 11px var(--display); letter-spacing: .1em; padding: 1px 7px; border-radius: 5px; vertical-align: 2px; }
@@ -1226,6 +1228,7 @@ function removePublished(db, p) {
   return db.ref('profiles/' + p.profileId + '/card').remove().then(function () {
     // Cheers go too; the rules allow removing them only once the card is gone.
     db.ref('cheers/' + p.profileId).remove().catch(function () {});
+    var ps = pushState(); if (ps && ps.sid) db.ref('pushSubs/' + p.profileId + '/' + ps.sid).remove().catch(function () {});
     if (p.shortCode) return db.ref('profiles_short/' + p.shortCode).remove();
   });
 }
@@ -2384,6 +2387,7 @@ function renderSettings() {
     + '</div>';
 
   h += installCardHtml(false);
+  if (P.publishedAt) h += '<div class="card"><div class="slbl">Cheer alerts</div>' + alertsRowHtml(false) + '</div>';
   h += familySectionHtml();
   h += ridesSectionHtml();
 
@@ -2741,7 +2745,7 @@ function resultsToast(msg) {
   document.body.appendChild(t);
   setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 4000);
 }
-document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { autoPullResults(); autoLive(); autoCheers(); if (P && P.publishFail) checkPublishedFresh(); goLiveNow(); } });
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { autoPullResults(); autoLive(); autoCheers(); pushSync(); if (P && P.publishFail) checkPublishedFresh(); goLiveNow(); } });
 
 /* ---------- Racing today (2026-11-17) ----------
    A RaceDay track that has signed this driver in today (card linked at sign-up) posts the
@@ -2964,7 +2968,100 @@ function cheersHtml() {
   return '<div class="cheer-card"><div class="cheer-n">' + n + '</div><div class="cheer-body"><b>' + (n === 1 ? 'Cheer' : 'Cheers')
     + (f ? '<em class="cheer-new">' + f + ' NEW</em>' : '') + '</b>'
     + '<span>' + msg + '</span>'
-    + '</div></div>';
+    + '</div></div>' + alertsRowHtml(true);
+}
+
+/* ---------- Cheer alerts (2026-12-04) ----------
+   "Tell me when someone cheers": a Web Push subscription (our own VAPID key, no extra SDK) saved at
+   pushSubs/<profileId>/<sid> for every published driver/ride on this phone (sid = hash of the
+   endpoint, so one phone is one entry). functions/lib/cheerPush.js sends the alert: at most one an
+   hour, none 10 PM-8 AM Eastern, first name + count only. iPhone allows it only once Driven is on
+   the home screen (Apple's rule), so there it points to Add to home screen first. dv_push =
+   {sid, ids} remembers what this phone registered. Why: cheers only showed when a driver opened
+   Driven, and most never came back to look. */
+var VAPID_PUBLIC = 'BHpBpTNxAzDQ2zktwIswH7QF5VvDn0ICXDN0BqVzitx3eb7zRhqLlbUlMniHElQFizl8JGgG0KHGezxBjZL7-JE';
+var pushBusy = false, pushMsg = '';
+function pushState() { try { return JSON.parse(localStorage.getItem('dv_push') || 'null'); } catch (e) { return null; } }
+function pushCan() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+function pushOn() { var st = pushState(); return !!(st && st.sid && pushCan() && Notification.permission === 'granted'); }
+// Every published driver and ride on this phone (the active one, other rides, other family members).
+function pushIds() {
+  var ids = [];
+  function add(p) { if (p && p.profileId && p.publishedAt && ids.indexOf(p.profileId) < 0) ids.push(p.profileId); }
+  function addAcct(a) { if (a && a.stash) Object.keys(a.stash).forEach(function (k) { add(a.stash[k]); }); }
+  add(P);
+  try { addAcct(JSON.parse(localStorage.getItem(RIDES_KEY) || 'null')); } catch (e) {}
+  try { var f = JSON.parse(localStorage.getItem(FAMILY_KEY) || 'null'); if (f && f.stash) Object.keys(f.stash).forEach(function (k) { var m = f.stash[k] || {}; add(m.p); addAcct(m.acct); }); } catch (e) {}
+  return ids;
+}
+function b64ToBytes(b) { var s = atob((b + '==='.slice((b.length + 3) % 4)).replace(/-/g, '+').replace(/_/g, '/')); var a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+function bytesTo64(buf) { var s = '', a = new Uint8Array(buf); for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function pushSid(endpoint) {
+  return crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint)).then(function (h) {
+    return Array.prototype.map.call(new Uint8Array(h).slice(0, 12), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  });
+}
+function pushSave(sub, ids) {
+  var j = sub.toJSON ? sub.toJSON() : sub, keys = j.keys || {};
+  var row = { e: j.endpoint, k: keys.p256dh || bytesTo64(sub.getKey('p256dh')), a: keys.auth || bytesTo64(sub.getKey('auth')) };
+  return Promise.all([pushSid(j.endpoint), ensureFirebase()]).then(function (r) {
+    var sid = r[0], db = firebase.database();
+    return Promise.all(ids.map(function (id) {
+      return db.ref('pushSubs/' + id + '/' + sid).set(Object.assign({ at: firebase.database.ServerValue.TIMESTAMP }, row));
+    })).then(function () { localStorage.setItem('dv_push', JSON.stringify({ sid: sid, ids: ids })); return sid; });
+  });
+}
+function rerenderAlerts() { var el = $id('cheersHome'); if (el) el.innerHTML = cheersHtml(); if (curPageIs('settings')) renderSettings(); }
+function turnOnAlerts() {
+  if (pushBusy || !pushCan()) return;
+  pushBusy = true; pushMsg = ''; rerenderAlerts();
+  var ids = pushIds();
+  Notification.requestPermission().then(function (perm) {
+    if (perm !== 'granted') throw new Error(perm === 'denied' ? 'blocked' : 'dismissed');
+    return navigator.serviceWorker.ready;
+  }).then(function (reg) {
+    return reg.pushManager.getSubscription().then(function (old) {
+      return old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) });
+    });
+  }).then(function (sub) { return pushSave(sub, ids); }).then(function () {
+    pushMsg = 'on'; sendUsage('driven-alerts', { features: 'alerts:on' });
+  }).catch(function (e) {
+    pushMsg = e && e.message === 'blocked' ? 'blocked' : (e && e.message === 'dismissed' ? '' : 'failed');
+  }).then(function () { pushBusy = false; rerenderAlerts(); });
+}
+function turnOffAlerts() {
+  var st = pushState(); if (!st) return;
+  localStorage.removeItem('dv_push'); pushMsg = ''; rerenderAlerts();
+  ensureFirebase().then(function () {
+    var db = firebase.database();
+    (st.ids || []).forEach(function (id) { db.ref('pushSubs/' + id + '/' + st.sid).remove().catch(function () {}); });
+  }).catch(function () {});
+  if (pushCan()) navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) { if (s) s.unsubscribe(); }).catch(function () {});
+}
+// On open: a card made or a ride added after alerts were turned on joins in; a phone whose
+// subscription changed re-saves it; alerts the phone's settings turned off are forgotten.
+function pushSync() {
+  var st = pushState(); if (!st || !pushCan()) return;
+  if (Notification.permission !== 'granted') { localStorage.removeItem('dv_push'); return; }
+  navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+    if (!sub) { localStorage.removeItem('dv_push'); return; }
+    var ids = pushIds();
+    return pushSid(sub.endpoint).then(function (sid) {
+      if (sid !== st.sid || ids.some(function (id) { return (st.ids || []).indexOf(id) < 0; })) return pushSave(sub, ids);
+    });
+  }).catch(function () {});
+}
+function alertsRowHtml(onHome) {
+  if (!P || !P.publishedAt) return '';
+  var on = pushOn(), h;
+  if (onHome && on) return '';
+  if (!pushCan() && !(dvIsIOS() && !dvStandalone())) return onHome ? '' : '<p class="sub">This browser can\'t show alerts. Try Chrome, or Safari with Driven on your home screen.</p>';
+  if (on) h = '<p class="sub" style="margin:0 0 10px">Cheer alerts are on for this phone.</p><button class="btn" onclick="turnOffAlerts()">Turn off cheer alerts</button>';
+  else if (dvIsIOS() && !dvStandalone()) h = '<p class="sub" style="margin:0">Want a buzz when someone cheers? On iPhone, put Driven on your home screen first, then open it from there and turn on cheer alerts.</p>';
+  else if (pushMsg === 'blocked') h = '<p class="sub" style="margin:0">Alerts are blocked for Driven. Turn on notifications for this site in your phone\'s settings, then try again.</p>';
+  else h = '<button class="btn btn-primary" onclick="turnOnAlerts()"' + (pushBusy ? ' disabled' : '') + '>' + (pushBusy ? 'Turning on…' : 'Turn on cheer alerts') + '</button>'
+    + '<p class="sub" style="margin:6px 0 0">' + (pushMsg === 'failed' ? 'That didn\'t work. Check your connection and try again.' : 'Get a buzz when a fan cheers for you. At most one an hour, never overnight.') + '</p>';
+  return '<div class="cheer-alerts"' + (onHome ? '' : ' style="margin-top:0"') + '>' + h + '</div>';
 }
 
 /* ---------- Usage reporting ---------- */
@@ -2973,7 +3070,7 @@ function cheersHtml() {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-04.v35';
+const APP_VERSION = '2026-12-04.v36';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
@@ -3084,6 +3181,7 @@ syncFromPublished().then(function (took) { if (!took) checkPublishedFresh(); goL
 offerSecureMove();
 autoLive();
 autoCheers();
+pushSync();
 autoPullResults();
 </script>
 <!-- Cloudflare Web Analytics --><script>/* skipped on devices opted out at /me/ (the owner's own testing) and on local dev/test copies */try{if(localStorage.getItem('rd_dont_count')!=='1'&&!(/^(localhost|127\.0\.0\.1|\[::1\])$|\.(localhost|test)$/.test(location.hostname)&&localStorage.getItem('rd_count_local')!=='1')){var cfb=document.createElement('script');cfb.defer=true;cfb.src='https://static.cloudflareinsights.com/beacon.min.js';cfb.setAttribute('data-cf-beacon','{"token": "07e858325a984890a4f60c1cec1942bc"}');(document.body||document.head).appendChild(cfb);}}catch(e){}/* first visit: remember where this device first came from (rd_from = "<source> <landing path>"); the apps send it with their daily open row */try{if(!localStorage.getItem('rd_from')){var rdS=location.search,rdM=/[?&](?:from|utm_source)=([^&#]+)/.exec(rdS),rdH='',rdR;try{rdH=document.referrer?new URL(document.referrer).hostname.replace(/^(www|m|l|lm|mobile)\./,''):''}catch(e){}if(rdM)rdR=decodeURIComponent(rdM[1]);else if(/[?&]fbclid=/.test(rdS))rdR='facebook';else if(/[?&]gclid=/.test(rdS))rdR='google-ads';else if(!rdH)rdR='direct';else if(rdH===location.hostname)rdR='site';else rdR=/(^|\.)(facebook\.com|fb\.com|fb\.me)$/.test(rdH)?'facebook':/instagram\.com$/.test(rdH)?'instagram':/(^|\.)google\./.test(rdH)?'google':/(youtube\.com|youtu\.be)$/.test(rdH)?'youtube':/(linkedin\.com|lnkd\.in)$/.test(rdH)?'linkedin':/bing\.com$/.test(rdH)?'bing':/web\.app$/.test(rdH)?'shared-card':rdH;localStorage.setItem('rd_from',String(rdR).toLowerCase().replace(/[^a-z0-9.\-]/g,'').slice(0,30)+' '+location.pathname.slice(0,40))}}catch(e){}</script><!-- End Cloudflare Web Analytics -->
