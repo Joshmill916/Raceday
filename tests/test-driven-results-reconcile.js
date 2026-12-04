@@ -2,7 +2,8 @@
 // shared to the wrong driver's card stayed on that phone forever, and a corrected finish never
 // updated. Guards: pullRaceDayResults() updates a changed position/points, removes a 'raceday'
 // result the track took back (row now on another card, or the night removed), never touches
-// results from other sources, and never removes anything when the track's results read back empty.
+// results from other sources, and never removes anything on a failed read. 2026-12-04: a track that removed
+// everything (results gone, profileTracks link gone) now clears it from the phone too.
 const { chromium } = require('/opt/node22/lib/node_modules/playwright');
 const http = require('http'); const fs = require('fs'); const path = require('path');
 const ROOT = path.resolve(__dirname, '..'); const PORT = 8881;
@@ -62,12 +63,23 @@ const PID = 'prof_reconcile01', OTHER = 'prof_someoneelse1', T = 'trk_test01';
   r = await res();
   check('a night the track took back is removed', !r.some(x => x.startsWith('2026-11-08')) && r.includes('2026-11-01:raceday:3:8'), JSON.stringify(r));
 
-  console.log('\n=== Never remove on an empty or failed read ===');
+  console.log('\n=== The track removed everything ===');
   await start();
   await mock({ ['profileTracks/' + PID]: { [T]: { trackName: 'Test Track' } }, ['results/' + T]: null });
   await page.evaluate(() => pullRaceDayResults());
   r = await res();
-  check('an empty read removes nothing', r.length === 3, JSON.stringify(r));
+  check('every night taken back: the track\'s results leave the phone', r.length === 1 && r[0] === '2026-10-01:manual:2:null', JSON.stringify(r));
+  await start();
+  await mock({ ['profileTracks/' + PID]: null, ['results/' + T]: null });
+  await page.evaluate(() => pullRaceDayResults());
+  r = await res();
+  check('link and results both gone: removed too, manual kept', r.length === 1 && r[0] === '2026-10-01:manual:2:null', JSON.stringify(r));
+  await start();
+  await mock({ ['profileTracks/' + PID]: null, ['results/' + T]: { '2026-11-01': { Junior: { d1: row(PID, 3, 8) } }, '2026-11-08': { Junior: { d1: row(PID, 1, 10) } } } });
+  await page.evaluate(() => pullRaceDayResults());
+  check('link gone but results still there: kept', (await res()).length === 3);
+
+  console.log('\n=== Never remove on a failed read ===');
   await start();
   await page.evaluate(() => { window.firebase = { apps: [{}], database: () => ({ ref: p => ({ once: () => /^results/.test(p) ? Promise.reject(new Error('offline')) : Promise.resolve({ val: () => ({ trk_test01: { trackName: 'T' } }) }) }) }) }; });
   await page.evaluate(() => pullRaceDayResults().catch(() => {}));

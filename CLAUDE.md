@@ -275,7 +275,7 @@ profile that follows them across every RaceDay track they race at.
   removes rows for drivers no longer linked; Race day history → **Take back from Driven** (`unshareResultsWithDriven`) removes
   every driver row (rules allow one row at a time); moving/unlinking a card shows `hintReshare`. Driven's `pullRaceDayResults()`
   now reconciles 'raceday' results per track: updates changed position/points, removes ones the track took back, never removes
-  on an empty/failed read, never touches other sources. Guards: `tests/v2/test-v2-borrowed-tx-undo.js` +
+  on a failed read (12/4: a read that comes back empty, or a track gone from profileTracks with no rows left, removes that track's results), never touches other sources. Guards: `tests/v2/test-v2-borrowed-tx-undo.js` +
   `tests/test-driven-results-reconcile.js`
 - **Racing today on Driven** (2026-11-17, `raceday2/` + Driven): a driver whose Driven card is linked and who is entered tonight
   sees their own night on Driven's Home: each class, every race's starting spot, on track / up next / finished (the fan view's
