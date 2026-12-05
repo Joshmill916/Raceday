@@ -137,6 +137,21 @@
         }
       }
     },
+    "pushSubs": {
+      "$pid": {
+        ".read": false,
+        "$sid": {
+          ".write": "$sid.matches(/^[a-z0-9]{12,40}$/) && (!newData.exists() || root.child('profiles').child($pid).child('card').exists())",
+          ".validate": "newData.hasChildren(['e', 'k', 'a', 'at']) && newData.child('at').val() === now",
+          "e": { ".validate": "newData.isString() && newData.val().matches(/^https:\\/\\//) && newData.val().length <= 800" },
+          "k": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "a": { ".validate": "newData.isString() && newData.val().length <= 100" },
+          "at": { ".validate": "newData.isNumber()" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "pushState": { ".read": false, ".write": false },
     "profiles_short": {
       "$code": {
         ".read": true,

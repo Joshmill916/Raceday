@@ -184,6 +184,14 @@ profile that follows them across every RaceDay track they race at.
   (`sharePublicPage(where)`), so the sheet shows whether drivers share their page. No name/code/link in the row.
   **Facebook button** (2026-12-03): the phone's share sheet often has no Facebook (iPhone), so every Share (Home, Card,
   `/d/`) has a blue Facebook button → `facebook.com/sharer/sharer.php?u=<picture link>` (`shareFacebook(where)`, counted `share:<where>:facebook`).
+- **Cheer alerts** (2026-12-04): "Turn on cheer alerts" (Home under the cheers box + Settings) asks permission and saves a Web
+  Push subscription at `pushSubs/<pid>/<sid>` for every published driver/ride/family member on the phone (`pushIds`, sid = hash
+  of the endpoint, `dv_push`, `pushSync` on open adds new cards). Our own VAPID keys, no FCM: public key `VAPID_PUBLIC` in Driven
+  AND functions/index.js (must match), private key = the `VAPID_PRIVATE` function secret (copy kept at `~/.raceday-vapid.json`,
+  never commit). `cheerPush` (RTDB trigger on cheers) + `cheerPushSweep` (every 30 min) send: one alert an hour per driver,
+  none 10 PM-8 AM Eastern, first name + count only (`functions/lib/cheerPush.js`, state at `pushState/<pid>`, server-only).
+  iPhone needs Driven on the home screen first. sw.js shows the push. **Needs `firebase deploy --only database,functions`.**
+  Guards: `tests/test-driven-cheer-alerts.js` + `functions/lib/cheerPush.test.js`
 - **Add to home screen** (2026-11-09): Home + Settings card (`installCardHtml`). Android/Chrome fires the saved
   `beforeinstallprompt`; iPhone shows Share → Add to Home Screen steps. Hidden when standalone; "Not now" hides it on
   Home only (`dv_install_hide`). Guard: `tests/test-driven-install.js`

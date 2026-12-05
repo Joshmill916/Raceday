@@ -434,3 +434,29 @@ exports.driverCard = onRequest({ memory: '512MiB', maxInstances: 5, concurrency:
     res.type('html').send(driverCard.fallbackHtml(code));
   }
 });
+
+// cheerPush / cheerPushSweep — Cheer alerts (2026-12-04). See lib/cheerPush.js for the limits
+// (one alert an hour per driver, none 10 PM–8 AM Eastern, count + first name only). Web Push with
+// our own VAPID keys: the public key is in driven/index.html (VAPID_PUBLIC), the private key is the
+// VAPID_PRIVATE secret (`firebase functions:secrets:set VAPID_PRIVATE`). Never commit it.
+const { onValueWritten } = require('firebase-functions/v2/database');
+const cheerPush = require('./lib/cheerPush');
+const VAPID_PRIVATE = defineSecret('VAPID_PRIVATE');
+const VAPID_PUBLIC = 'BHpBpTNxAzDQ2zktwIswH7QF5VvDn0ICXDN0BqVzitx3eb7zRhqLlbUlMniHElQFizl8JGgG0KHGezxBjZL7-JE';
+function pushSender() {
+  const webpush = require('web-push');
+  webpush.setVapidDetails('mailto:josh@victoryraceday.com', VAPID_PUBLIC, VAPID_PRIVATE.value());
+  return (sub, payload) => webpush.sendNotification(sub, payload, { TTL: 6 * 3600, urgency: 'normal' });
+}
+exports.cheerPush = onValueWritten({ ref: '/cheers/{pid}/{uid}', region: 'us-central1', secrets: [VAPID_PRIVATE], maxInstances: 5 }, async (event) => {
+  try {
+    const r = await cheerPush.onCheer({ db: admin.database(), send: pushSender(), pid: event.params.pid,
+      before: event.data.before.val(), after: event.data.after.val(), now: Date.now() });
+    if (r === 'sent') logger.info('cheer alert sent', { pid: event.params.pid });
+  } catch (err) { logger.error('cheerPush failed', err); }
+});
+exports.cheerPushSweep = onSchedule({ schedule: 'every 30 minutes', secrets: [VAPID_PRIVATE] }, async () => {
+  const out = await cheerPush.sweep({ db: admin.database(), send: pushSender(), now: Date.now() });
+  const sent = Object.values(out).filter(v => v === 'sent').length;
+  if (sent) logger.info('cheer alerts sent from the sweep', { sent });
+});

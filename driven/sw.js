@@ -1,7 +1,7 @@
 /* Driven service worker — installability + offline app shell.
    Network-first for the page so updates always flow when online;
    cache-first for icons/manifest. Mirrors /sw.js at repo root. */
-const CACHE = 'driven-v35';
+const CACHE = 'driven-v36';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-driven.png'];
 
 self.addEventListener('install', e => {
@@ -30,4 +30,26 @@ self.addEventListener('fetch', e => {
       caches.match(req).then(m => m || fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return r; }))
     );
   }
+});
+
+// Cheer alerts (2026-12-04): functions/lib/cheerPush.js sends {title, body, url, tag}.
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data && e.data.text() }; }
+  if (d.data && !d.title) d = Object.assign({}, d.notification || {}, d.data);
+  e.waitUntil(self.registration.showNotification(d.title || 'New cheer on Driven!', {
+    body: d.body || 'Open Driven to see your cheers.',
+    icon: 'icon-driven.png', badge: 'icon-driven.png',
+    tag: d.tag || 'cheer', renotify: true,
+    data: { url: d.url || './?from=push' }
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const open = list.find(c => c.url.startsWith(self.registration.scope));
+    if (open) { open.focus(); return open.navigate ? open.navigate(url).catch(() => {}) : null; }
+    return self.clients.openWindow(url);
+  }));
 });
