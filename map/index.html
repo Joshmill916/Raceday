@@ -273,7 +273,7 @@ a{color:inherit}
   listEl.addEventListener('click',function(e){var b=e.target.closest('button.show');if(!b||!map)return;
     var i=+b.getAttribute('data-i');map.setView([tracks[i].lat,tracks[i].lng],10);markers[i].openPopup();
     document.getElementById('map').scrollIntoView({behavior:'smooth',block:'center'});});
-  fetch('/map/tracks.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(d){
+  fetch('tracks.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(d){
     tracks=(d.tracks||[]).filter(function(t){return t&&t.name&&STATES[t.state]&&isFinite(t.lat)&&isFinite(t.lng);});
     if(window.L){
       map=L.map('map',{scrollWheelZoom:false});
