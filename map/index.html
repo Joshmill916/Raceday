@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>/* http://victoryraceday.com and https:// are separate origins with separate storage. Send
+   http visitors to https — unless this browser keeps RaceDay/Driven data on the http origin,
+   in which case the apps offer a one-tap move first (see raceday/ offerSecureMove()). */
+(function(){if(location.protocol!=='http:'||!/(^|\.)victoryraceday\.com$/.test(location.hostname))return;
+try{if(localStorage.getItem('raceday_v1')||localStorage.getItem('raceday_v2')||localStorage.getItem('profiles_v1'))return;}catch(e){}
+location.replace('https://'+location.host+location.pathname+location.search+location.hash);})();</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Midwest Dirt Kart Track Map — free</title>
+<meta name="description" content="A free map of dirt oval kart tracks in Indiana, Ohio, Michigan, Kentucky and Illinois, indoor and outdoor. Find a place to race, or tell us about a track we missed.">
+<link rel="canonical" href="https://victoryraceday.com/map/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://victoryraceday.com/map/">
+<meta property="og:title" content="Midwest Dirt Kart Track Map">
+<meta property="og:description" content="A free map of dirt oval kart tracks in Indiana, Ohio, Michigan, Kentucky and Illinois, indoor and outdoor. Find a place to race, or tell us about a track we missed.">
+<meta property="og:image" content="https://victoryraceday.com/img/share-raceday.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Midwest Dirt Kart Track Map">
+<meta name="twitter:description" content="A free map of dirt oval kart tracks in Indiana, Ohio, Michigan, Kentucky and Illinois, indoor and outdoor. Find a place to race, or tell us about a track we missed.">
+<meta name="twitter:image" content="https://victoryraceday.com/img/share-raceday.png">
+<link rel="apple-touch-icon" href="/raceday/icon-rd.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/raceday/icon-rd.png">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+:root{
+  --paper:#f4f4f1;
+  --ink:#17181c;
+  --asphalt:#101114;
+  --asphalt-2:#1c1e23;
+  --clay:#8a6a14;
+  --clay-2:#6f5410;
+  --clay-bright:#eab942;--btn:#eab942;--btn-2:#d3a32f;--on-btn:#17181c;
+  --line:#e3e3de;
+  --line-dark:rgba(255,255,255,.12);
+  --muted:#6b6d74;
+  --muted-dark:#9a9da6;
+  --display:'Big Shoulders Display',system-ui,sans-serif;
+  --body-f:'Overpass',system-ui,-apple-system,sans-serif;
+  --mono:'Overpass Mono',ui-monospace,'SF Mono',Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --paper:#1b1c20;
+    --ink:#f2f1ec;
+    --asphalt:#0a0b0d;
+    --asphalt-2:#131418;
+    --clay:var(--clay-bright);
+    --line:rgba(255,255,255,.12);
+    --muted:#9a9da6;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#1b1c20;
+  --ink:#f2f1ec;
+  --asphalt:#0a0b0d;
+  --asphalt-2:#131418;
+  --clay:var(--clay-bright);
+  --line:rgba(255,255,255,.12);
+  --muted:#9a9da6;
+}
+:root[data-theme="light"]{
+  --paper:#f4f4f1;
+  --ink:#17181c;
+  --asphalt:#101114;
+  --asphalt-2:#1c1e23;
+  --clay:#8a6a14;
+  --line:#e3e3de;
+  --muted:#6b6d74;
+}
+
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--body-f);font-size:16px;line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3{font-family:var(--display);text-transform:uppercase;text-wrap:balance;margin:0;line-height:.96;letter-spacing:.002em}
+p{margin:0}
+a{color:inherit}
+.tabular{font-variant-numeric:tabular-nums}
+
+.checker{height:10px;background:repeating-conic-gradient(var(--chk-a) 0% 25%, var(--chk-b) 0% 50%) 0 0 / 20px 20px}
+.checker.on-dark{--chk-a:#000;--chk-b:var(--asphalt)}
+
+.wrap{max-width:1140px;margin:0 auto;padding-inline:28px}
+@media (max-width:640px){.wrap{padding-inline:20px}}
+
+.band{padding:76px 0}
+.band.dark{background:var(--asphalt);color:#f2f1ec}
+.band.mid{background:var(--asphalt-2);color:#f2f1ec}
+
+.eyebrow{
+  display:flex;align-items:center;gap:10px;
+  font-family:var(--mono);font-size:.72rem;font-weight:700;
+  text-transform:uppercase;letter-spacing:.16em;color:var(--clay);margin-bottom:18px;
+}
+.eyebrow .flag{width:22px;height:11px;flex:none;background:repeating-conic-gradient(var(--ink) 0% 25%, transparent 0% 50%) 0 0 / 5.5px 5.5px}
+.band.dark .eyebrow .flag,.band.mid .eyebrow .flag,.hero .eyebrow .flag{background:repeating-conic-gradient(#fff 0% 25%, transparent 0% 50%) 0 0 / 5.5px 5.5px}
+
+/* ---------- Top bar ---------- */
+.topbar{background:var(--asphalt);border-bottom:1px solid var(--line-dark)}
+.topbar-row{display:flex;align-items:center;justify-content:space-between;padding-block:14px;gap:16px}
+.topbar-brand{
+  font-family:var(--display);font-weight:800;font-size:1rem;letter-spacing:.04em;
+  color:#fff;text-transform:uppercase;text-decoration:none;
+}
+.hero .eyebrow,.band.dark .eyebrow,.band.mid .eyebrow{color:var(--clay-bright)}
+.topbar-brand{flex:none}
+.topbar-brand img{display:block;height:24px;width:auto}
+@media (max-width:600px){.topbar-row{flex-wrap:wrap;row-gap:10px}}
+.topbar-link{
+  font-family:var(--mono);font-size:.82rem;font-weight:700;text-transform:uppercase;
+  letter-spacing:.06em;color:#c7c8cd;text-decoration:none;
+  display:inline-flex;align-items:center;gap:6px;
+}
+.topbar-link:hover{color:#fff}
+.topbar-link:focus-visible,.topbar-brand:focus-visible{outline:3px solid var(--clay-bright);outline-offset:3px;border-radius:2px}
+
+/* ---------- Hero ---------- */
+.hero{background:var(--asphalt);color:#f2f1ec;padding:64px 0 72px}
+.hero h1{font-size:clamp(2.4rem,6vw,4rem);font-weight:900;color:#fff}
+.hero h1 em{font-style:normal;color:var(--clay-bright)}
+.hero .lede{font-size:clamp(1.05rem,1.6vw,1.2rem);color:#c7c8cd;max-width:52ch;margin:22px 0 0}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  background:var(--btn);color:var(--on-btn);font-family:var(--body-f);font-weight:700;font-size:1rem;
+  padding:15px 26px;border-radius:8px;text-decoration:none;border:1.5px solid var(--btn);
+  transition:transform .12s ease, background .15s ease;
+}
+.btn:hover{background:var(--btn-2);border-color:var(--btn-2)}
+.btn:focus-visible{outline:3px solid var(--clay-bright);outline-offset:3px}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{background:transparent;border-color:var(--clay);color:var(--clay)}
+.btn-arrow{transition:transform .15s ease}
+.btn:hover .btn-arrow{transform:translateX(3px)}
+.link-quiet{
+  font-family:var(--mono);font-size:.82rem;font-weight:700;text-transform:uppercase;
+  letter-spacing:.08em;color:#c7c8cd;text-decoration:none;
+  border-bottom:1.5px solid rgba(255,255,255,.3);padding-bottom:2px;
+}
+.link-quiet:hover{border-color:#fff;color:#fff}
+.link-quiet:focus-visible{outline:3px solid var(--clay-bright);outline-offset:3px}
+.cta-row{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-top:30px}
+
+
+/* ---------- Map page ---------- */
+.hero{padding:48px 0 40px}
+.map-band{padding:28px 0 56px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.chip{font-family:var(--mono);font-size:.8rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  padding:8px 14px;border-radius:20px;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--btn);border-color:var(--btn);color:var(--on-btn)}
+.chip:focus-visible{outline:3px solid var(--clay-bright);outline-offset:2px}
+#map{height:min(62vh,560px);border-radius:12px;border:1px solid var(--line);z-index:0}
+.count{font-family:var(--mono);font-size:.8rem;color:var(--muted);margin:12px 0 0}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:28px}
+.trk{border:1px solid var(--line);border-radius:10px;padding:16px 18px;background:var(--paper)}
+.trk h3{font-size:1.25rem;font-weight:800;line-height:1.05}
+.trk .where{font-size:.95rem;color:var(--muted);margin-top:6px}
+.trk .kind{display:inline-block;font-family:var(--mono);font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;
+  padding:2px 8px;border-radius:12px;border:1px solid var(--line);margin-top:10px}
+.trk .kind.indoor{border-color:var(--clay);color:var(--clay)}
+.trk a.go{display:block;margin-top:12px;font-weight:700;color:var(--clay)}
+.trk button.show{margin-top:8px;background:none;border:0;padding:0;font:inherit;font-size:.88rem;color:var(--muted);text-decoration:underline;cursor:pointer}
+.ask{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+@media (max-width:760px){.ask{grid-template-columns:1fr}}
+.ask .box{border:1px solid var(--line-dark);border-radius:12px;padding:24px}
+.ask h2{font-size:1.7rem;font-weight:800}
+.ask p{color:#c7c8cd;margin-top:10px}
+.ask .btn{margin-top:18px}
+.madeby{font-size:.92rem;color:var(--muted);margin-top:28px}
+.leaflet-popup-content{font-family:var(--body-f);font-size:.95rem}
+.leaflet-popup-content b{display:block;font-size:1.02rem}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="wrap topbar-row">
+    <a class="topbar-brand" href="/?home=1"><img src="/img/logo-raceday.svg" alt="RaceDay" width="160" height="24"></a>
+    <a class="topbar-link" href="/guides/">Guides</a>
+    <a class="topbar-link" href="/faq.html">FAQ</a>
+    <a class="topbar-link" href="/raceday2/">Open RaceDay <span class="btn-arrow">→</span></a>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow"><span class="flag"></span>Free track map</div>
+    <h1>Midwest dirt kart<br><em>track map</em></h1>
+    <p class="lede">Dirt oval kart tracks in Indiana, Ohio, Michigan, Kentucky and Illinois, indoor and outdoor. Tap a pin for the track's page. Check with the track before you load up.</p>
+  </div>
+</header>
+<div class="checker on-dark"></div>
+
+<section class="map-band">
+  <div class="wrap">
+    <div class="filters" role="group" aria-label="Show tracks in">
+      <button class="chip" data-st="ALL" aria-pressed="true">All</button>
+      <button class="chip" data-st="IN" aria-pressed="false">Indiana</button>
+      <button class="chip" data-st="OH" aria-pressed="false">Ohio</button>
+      <button class="chip" data-st="MI" aria-pressed="false">Michigan</button>
+      <button class="chip" data-st="KY" aria-pressed="false">Kentucky</button>
+      <button class="chip" data-st="IL" aria-pressed="false">Illinois</button>
+    </div>
+    <div id="map" role="region" aria-label="Map of dirt kart tracks"></div>
+    <p class="count" id="count"></p>
+    <div class="list" id="list"></div>
+    <p class="madeby">Racing at one of these? <a href="/drivers/">Make your free Driven page</a> so your family and fans can follow you and cheer you on.</p>
+  </div>
+</section>
+
+<section class="band dark">
+  <div class="wrap ask">
+    <div class="box">
+      <h2>Missing a track?</h2>
+      <p>This map is new, and a lot of good tracks aren't on it yet. If your track is missing or something here is wrong, tell me and I'll add or fix it.</p>
+      <a class="btn" id="fixBtn" href="https://m.me/victoryraceday" target="_blank" rel="noopener">Tell me about a track <span class="btn-arrow">→</span></a>
+    </div>
+    <div class="box">
+      <h2>2027 schedules</h2>
+      <p>Tracks post their 2027 dates over the winter. Follow along and I'll share them as they come out.</p>
+      <a class="btn" id="signupBtn" href="https://www.facebook.com/victoryraceday" target="_blank" rel="noopener">Follow for schedules <span class="btn-arrow">→</span></a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>RaceDay &amp; Driven — race night, one screen.</span>
+    <span><a href="/?home=1">Overview</a> &nbsp;·&nbsp; <a href="/guides/">Guides</a> &nbsp;·&nbsp; <a href="/faq.html">FAQ</a> &nbsp;·&nbsp; <a href="/raceday2/">Open the app</a> &nbsp;·&nbsp; <a href="/drivers/">Driven</a> &nbsp;·&nbsp; <a href="https://www.facebook.com/victoryraceday" target="_blank" rel="noopener">Facebook</a> &nbsp;·&nbsp; <a href="https://www.linkedin.com/company/victoryraceday/" target="_blank" rel="noopener">LinkedIn</a> &nbsp;·&nbsp; <a href="https://www.youtube.com/@victoryraceday" target="_blank" rel="noopener">YouTube</a> &nbsp;·&nbsp; <a href="https://www.instagram.com/victoryraceday/" target="_blank" rel="noopener">Instagram</a></span>
+  </div>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+/* Track list lives in /map/tracks.json (one line per track). Town-level pins only. */
+(function(){
+  var listEl=document.getElementById('list'), countEl=document.getElementById('count');
+  var map=null, markers=[], tracks=[], state='ALL';
+  var STATES={IN:'Indiana',OH:'Ohio',MI:'Michigan',KY:'Kentucky',IL:'Illinois'};
+  function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function safeUrl(u){return /^https:\/\//.test(u||'')?u:'';}
+  function linkLabel(u){return /facebook\.com/.test(u)?'Facebook page':'Website';}
+  function popup(t){var u=safeUrl(t.url);return '<b>'+esc(t.name)+'</b>'+esc(t.town)+', '+esc(t.state)+' &middot; '+esc(t.kind)+(u?'<br><a href="'+esc(u)+'" target="_blank" rel="noopener">'+linkLabel(u)+'</a>':'');}
+  function render(){
+    var shown=tracks.filter(function(t){return state==='ALL'||t.state===state;});
+    shown.sort(function(a,b){return a.state===b.state?a.name.localeCompare(b.name):a.state.localeCompare(b.state);});
+    countEl.textContent=shown.length+(shown.length===1?' track':' tracks')+(state==='ALL'?' on the map':' in '+STATES[state]);
+    listEl.innerHTML=shown.map(function(t){var i=tracks.indexOf(t),u=safeUrl(t.url);
+      return '<div class="trk"><h3>'+esc(t.name)+'</h3><div class="where">'+esc(t.town)+', '+esc(t.state)+'</div>'+
+        '<span class="kind'+(/indoor/i.test(t.kind)?' indoor':'')+'">'+esc(t.kind)+'</span>'+
+        (u?'<a class="go" href="'+esc(u)+'" target="_blank" rel="noopener">'+linkLabel(u)+' →</a>':'')+
+        (map?'<button class="show" data-i="'+i+'">Show on map</button>':'')+'</div>';}).join('');
+    if(map){
+      markers.forEach(function(m,i){var on=state==='ALL'||tracks[i].state===state;if(on&&!map.hasLayer(m))m.addTo(map);if(!on&&map.hasLayer(m))map.removeLayer(m);});
+      var pts=shown.map(function(t){return [t.lat,t.lng];});
+      if(pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:9});
+    }
+  }
+  document.querySelectorAll('.chip').forEach(function(b){b.addEventListener('click',function(){
+    state=b.getAttribute('data-st');
+    document.querySelectorAll('.chip').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false');});
+    render();
+  });});
+  listEl.addEventListener('click',function(e){var b=e.target.closest('button.show');if(!b||!map)return;
+    var i=+b.getAttribute('data-i');map.setView([tracks[i].lat,tracks[i].lng],10);markers[i].openPopup();
+    document.getElementById('map').scrollIntoView({behavior:'smooth',block:'center'});});
+  fetch('/map/tracks.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(d){
+    tracks=(d.tracks||[]).filter(function(t){return t&&t.name&&STATES[t.state]&&isFinite(t.lat)&&isFinite(t.lng);});
+    if(window.L){
+      map=L.map('map',{scrollWheelZoom:false});
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+      markers=tracks.map(function(t){return L.marker([t.lat,t.lng],{title:t.name}).bindPopup(popup(t));});
+    } else { document.getElementById('map').style.display='none'; }
+    render();
+  }).catch(function(){countEl.textContent='The track list did not load. Refresh to try again.';});
+})();
+</script>
+<!-- Cloudflare Web Analytics --><script>/* skipped on devices opted out at /me/ (the owner's own testing) and on local dev/test copies */try{if(localStorage.getItem('rd_dont_count')!=='1'&&!(/^(localhost|127\.0\.0\.1|\[::1\])$|\.(localhost|test)$/.test(location.hostname)&&localStorage.getItem('rd_count_local')!=='1')){var cfb=document.createElement('script');cfb.defer=true;cfb.src='https://static.cloudflareinsights.com/beacon.min.js';cfb.setAttribute('data-cf-beacon','{"token": "07e858325a984890a4f60c1cec1942bc"}');(document.body||document.head).appendChild(cfb);}}catch(e){}/* first visit: remember where this device first came from (rd_from = "<source> <landing path>"); the apps send it with their daily open row */try{if(!localStorage.getItem('rd_from')){var rdS=location.search,rdM=/[?&](?:from|utm_source)=([^&#]+)/.exec(rdS),rdH='',rdR;try{rdH=document.referrer?new URL(document.referrer).hostname.replace(/^(www|m|l|lm|mobile)\./,''):''}catch(e){}if(rdM)rdR=decodeURIComponent(rdM[1]);else if(/[?&]fbclid=/.test(rdS))rdR='facebook';else if(/[?&]gclid=/.test(rdS))rdR='google-ads';else if(!rdH)rdR='direct';else if(rdH===location.hostname)rdR='site';else rdR=/(^|\.)(facebook\.com|fb\.com|fb\.me)$/.test(rdH)?'facebook':/instagram\.com$/.test(rdH)?'instagram':/(^|\.)google\./.test(rdH)?'google':/(youtube\.com|youtu\.be)$/.test(rdH)?'youtube':/(linkedin\.com|lnkd\.in)$/.test(rdH)?'linkedin':/bing\.com$/.test(rdH)?'bing':/web\.app$/.test(rdH)?'shared-card':rdH;localStorage.setItem('rd_from',String(rdR).toLowerCase().replace(/[^a-z0-9.\-]/g,'').slice(0,30)+' '+location.pathname.slice(0,40))}}catch(e){}</script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>
