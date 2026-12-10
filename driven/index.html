@@ -387,6 +387,7 @@
   .ph-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; display: flex; z-index: 2; }
   .ph-bar i { flex: 3; background: var(--tc); } .ph-bar i + i { flex: 2; background: var(--tc2, var(--tc)); } .ph-bar i + i + i { flex: 1; background: var(--tc3, var(--tc)); }
   .ph-spons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  .ph-spons a.s { text-decoration: none; box-shadow: inset 0 -3px 0 var(--tc2, var(--tc)); }
   .ph-spons .s { flex: 1 1 auto; min-width: 0; max-width: 100%; background: var(--td); color: var(--ink-1); border-radius: 8px; padding: 9px 6px; text-align: center; font: 800 13px var(--display); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ph-ride { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .ph-ride .ph-photo { position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: var(--ink-2); }
@@ -1125,7 +1126,33 @@ function cardPayload() {
     crew: P.crew.map(function (c) { return c.name; }).join(', '),
     header: tierAtLeast('pro') ? (d.header || '') : '',
     updatedAt: firebase.database.ServerValue.TIMESTAMP
-  }, otherCardField(), ridesCardField(), rideGearField());
+  }, otherCardField(), ridesCardField(), rideGearField(), sponsorLinkField());
+}
+/* Sponsor links (Pro, 2026-12-10): each sponsor name on the public page opens that sponsor's
+   website. Sent as sponsorLinks = JSON array of URLs in the same order as the sponsors string
+   ('' = no link). Only for Pro and only when at least one sponsor has a link, so a free card is
+   exactly what it was before (and a lapsed Pro's links drop off on the next publish). */
+function sponsorUrl(u) {
+  u = String(u || '').trim(); if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  if (u.length > 200 || /[\s<>"'`\\]/.test(u)) return '';
+  try {
+    var x = new URL(u);
+    if (!/^https?:$/.test(x.protocol) || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(x.hostname) || x.username || x.password) return '';
+    return x.href.length <= 200 ? x.href : '';
+  } catch (e) { return ''; }
+}
+function sponsorLinksStr() {
+  if (!tierAtLeast('pro')) return '';
+  var links = P.sponsors.map(function (s) { return sponsorUrl(s.url); });
+  return links.some(Boolean) ? JSON.stringify(links) : '';
+}
+function sponsorLinkField() { var v = sponsorLinksStr(); return v ? { sponsorLinks: v } : {}; }
+// A sponsor plate: a link (new tab) when Pro and the sponsor has a website, else plain text.
+function sponsorPlate(s, cls, linked) {
+  var u = linked ? sponsorUrl(s.url) : '';
+  return u ? '<a class="' + cls + ' lnk" href="' + esc(u) + '" target="_blank" rel="noopener nofollow ugc sponsored">' + esc(s.name) + '</a>'
+           : '<span class="' + cls + '">' + esc(s.name) + '</span>';
 }
 // "The ride" (Pro): kart + helmet photos, kart and the year they started. Only keys with a value,
 // and only for Pro — a free card is exactly what it was before (and the card is written with
@@ -1153,7 +1180,7 @@ function otherOnCard() { return tierAtLeast('pro') && P.showOtherOnPage !== fals
 // can run before the SDK loads. updatedAt is numeric (no length cap) so it's not checked.
 var CARD_CAPS = { name: 40, num: 8, age: 8, hometown: 60, sponsors: 160, photo: 80000, premiumCode: 40,
                   aliases: 60, bio: 300, highlights: 300, crew: 160, header: 140000, teamColor2: 7, teamColor3: 7,
-                  other: 8000, rides: 200, rideLabel: 30, kart: 60, since: 4, kartPhoto: 70000, helmetPhoto: 70000 };
+                  other: 8000, rides: 200, rideLabel: 30, kart: 60, since: 4, kartPhoto: 70000, helmetPhoto: 70000, sponsorLinks: 1500 };
 function cardStrings() {
   if (!P || !P.driver) return {};
   var d = P.driver;
@@ -1167,14 +1194,15 @@ function cardStrings() {
     other: otherOnCard() ? otherPayload() : '',
     rides: ridesCardField().rides || '', rideLabel: ridesCardField().rideLabel || '',
     kart: tierAtLeast('pro') ? (d.kart || '') : '', since: tierAtLeast('pro') ? (d.since || '') : '',
-    kartPhoto: tierAtLeast('pro') ? (d.kartPhoto || '') : '', helmetPhoto: tierAtLeast('pro') ? (d.helmetPhoto || '') : ''
+    kartPhoto: tierAtLeast('pro') ? (d.kartPhoto || '') : '', helmetPhoto: tierAtLeast('pro') ? (d.helmetPhoto || '') : '',
+    sponsorLinks: sponsorLinksStr()
   };
 }
 function cardTooLong() {
   var c = cardStrings(), labels = { name: 'Name', num: 'Number', age: 'Age', hometown: 'Hometown', sponsors: 'Sponsors', photo: 'Photo', premiumCode: 'Premium code',
                                       aliases: 'Also known as', bio: 'Bio', highlights: 'Highlights', crew: 'Crew', header: 'Header photo',
                                       teamColor2: 'Accent color 1', teamColor3: 'Accent color 2', other: 'Other results',
-                                      rides: 'Rides', rideLabel: 'Ride name', kart: 'Kart', since: 'Racing since', kartPhoto: 'Kart photo', helmetPhoto: 'Helmet photo' };
+                                      rides: 'Rides', rideLabel: 'Ride name', kart: 'Kart', since: 'Racing since', kartPhoto: 'Kart photo', helmetPhoto: 'Helmet photo', sponsorLinks: 'Sponsor websites' };
   for (var k in CARD_CAPS) {
     if (typeof c[k] === 'string' && c[k].length > CARD_CAPS[k]) {
       return labels[k] + ' is too long (' + c[k].length + '/' + CARD_CAPS[k] + ' characters) — shorten it so your card can publish.';
@@ -1442,7 +1470,15 @@ function applyCardToProfile(p, card) {
   if (has('aliases')) d.aliases = str(card.aliases, 60);
   if (has('bio')) d.bio = str(card.bio, 300);
   if (has('highlights')) d.highlights = str(card.highlights, 300);
-  if (has('sponsors')) p.sponsors = str(card.sponsors, 160).split(' · ').map(function (n) { return { name: n.trim() }; }).filter(function (x) { return x.name; });
+  if (has('sponsors')) {
+    // Keep this device's sponsor websites by name; the card's sponsorLinks (Pro) wins.
+    var oldUrl = {}; (p.sponsors || []).forEach(function (s) { if (s && s.url) oldUrl[String(s.name).toLowerCase()] = s.url; });
+    p.sponsors = str(card.sponsors, 160).split(' · ').map(function (n) { n = n.trim(); var o = { name: n }; if (oldUrl[n.toLowerCase()]) o.url = oldUrl[n.toLowerCase()]; return o; }).filter(function (x) { return x.name; });
+    if (has('sponsorLinks')) {
+      var sl = null; try { sl = JSON.parse(str(card.sponsorLinks, 1500)); } catch (e) {}
+      if (Array.isArray(sl)) p.sponsors.forEach(function (s, i) { var u = sponsorUrl(sl[i]); if (u) s.url = u; });
+    }
+  }
   if (has('crew')) p.crew = str(card.crew, 160).split(',').map(function (n) { return { name: n.trim() }; }).filter(function (x) { return x.name; });
   // Only Pro cards carry other results; a card without the key leaves this device's list alone.
   if (has('other') && typeof card.other === 'string') { var o = parseOtherPayload(card.other); if (o) p.otherResults = o; }
@@ -1636,7 +1672,7 @@ function dpProHero(preview) {
     + (d.number ? '<div class="ph-plate">' + esc(d.number) + '</div>' : '')
     + '<div class="ph-id"><div class="ph-name">' + esc(d.name) + '</div>' + (meta ? '<span class="dp-cap">' + meta + '</span>' : '') + '</div></div>'
     + '<div class="ph-bar"><i></i><i></i><i></i></div></div>';
-  if (P.sponsors.length) h += '<div class="ph-spons">' + P.sponsors.slice(0, 6).map(function (s) { return '<span class="s">' + esc(s.name) + '</span>'; }).join('') + '</div>';
+  if (P.sponsors.length) h += '<div class="ph-spons">' + P.sponsors.slice(0, 6).map(function (s) { return sponsorPlate(s, 's', !preview && tierAtLeast('pro')); }).join('') + '</div>';
   return h;
 }
 /* "The ride" (Pro): kart + helmet photos, kart and the year they started. preview shows the
@@ -2382,6 +2418,7 @@ function renderSettings() {
     + '<label>Bio (max 280 characters)</label><textarea id="stBio" maxlength="280">' + esc(d.bio) + '</textarea>'
     + '<label>Career highlights (max 280 characters)</label><textarea id="stHighlights" maxlength="280" placeholder="2025 track champion, 3x feature winner...">' + esc(d.highlights || '') + '</textarea>'
     + '<label>Sponsors (comma-separated)</label><input type="text" id="stSponsors" maxlength="150" value="' + esc(P.sponsors.map(function (s) { return s.name; }).join(', ')) + '" placeholder="Smith Auto, Apex Racing">'
+    + sponsorLinksSettingsHtml()
     + '<label>Crew (comma-separated)</label><input type="text" id="stCrew" maxlength="150" value="' + esc(P.crew.map(function (c) { return c.name; }).join(', ')) + '" placeholder="Jamie Park (wrench), Alex Cho (spotter)">'
     + '<button class="btn btn-primary btn-block" onclick="saveProfileFields()" style="margin-top:16px">Save changes</button>'
     + '</div>';
@@ -2424,6 +2461,16 @@ function renderSettings() {
   $id('page-settings').innerHTML = h;
 }
 
+// Pro: one website box per saved sponsor. Free: a one-line note about it.
+function sponsorLinksSettingsHtml() {
+  if (!tierAtLeast('pro')) return '<p class="sub" style="margin:6px 0 0">Pro links each sponsor name on your page to their website.</p>';
+  if (!P.sponsors.length) return '<p class="sub" style="margin:6px 0 0">Add your sponsors and save. Then you can give each one a website link.</p>';
+  return '<label>Sponsor websites (Pro) — fans tap a sponsor on your page to visit</label>'
+    + P.sponsors.map(function (s, i) {
+        return '<input type="url" id="stSpUrl' + i + '" data-name="' + esc(s.name) + '" maxlength="200" inputmode="url" autocapitalize="off" spellcheck="false" value="' + esc(s.url || '') + '" placeholder="' + esc(s.name) + ' website (optional)" style="margin-top:6px">';
+      }).join('')
+    + '<p class="sub" style="margin:6px 0 0">Added a new sponsor? Save, then its website box shows up here.</p>';
+}
 function saveProfileFields() {
   P.driver.name = ($id('stName').value || '').trim() || P.driver.name;
   P.driver.aliases = ($id('stAliases').value || '').trim();
@@ -2450,7 +2497,16 @@ function saveProfileFields() {
     P.driver.since = since;
   }
   var sponsorsRaw = ($id('stSponsors').value || '').trim();
-  P.sponsors = sponsorsRaw ? sponsorsRaw.split(',').map(function (s) { return { name: s.trim() }; }).filter(function (s) { return s.name; }) : [];
+  // Websites by sponsor name: the boxes on screen (Pro), else what was saved before.
+  var spUrl = {}; P.sponsors.forEach(function (s) { if (s.url) spUrl[s.name.toLowerCase()] = s.url; });
+  for (var si = 0; $id('stSpUrl' + si); si++) {
+    var box = $id('stSpUrl' + si), raw = (box.value || '').trim(), key = String(box.getAttribute('data-name') || '').toLowerCase();
+    if (!raw) { delete spUrl[key]; continue; }
+    var good = sponsorUrl(raw);
+    if (!good) { alert('That website for ' + box.getAttribute('data-name') + ' doesn\'t look right. Try something like smithauto.com'); box.focus(); return; }
+    spUrl[key] = good;
+  }
+  P.sponsors = sponsorsRaw ? sponsorsRaw.split(',').map(function (s) { s = s.trim(); var o = { name: s }; if (spUrl[s.toLowerCase()]) o.url = spUrl[s.toLowerCase()]; return o; }).filter(function (s) { return s.name; }) : [];
   var crewRaw = ($id('stCrew').value || '').trim();
   P.crew = crewRaw ? crewRaw.split(',').map(function (s) { return { name: s.trim() }; }).filter(function (s) { return s.name; }) : [];
   save();

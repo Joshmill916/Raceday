@@ -111,6 +111,7 @@
           "kart": { ".validate": "newData.isString() && newData.val().length <= 60" },
           "since": { ".validate": "newData.isString() && newData.val().matches(/^((19|20)[0-9][0-9])?$/)" },
           "kartPhoto": { ".validate": "newData.isString() && newData.val().length <= 70000" },
+          "sponsorLinks": { ".validate": "newData.isString() && newData.val().length <= 1500" },
           "helmetPhoto": { ".validate": "newData.isString() && newData.val().length <= 70000" },
           "other": { ".validate": "newData.isString() && newData.val().length <= 8000" },
           "rides": { ".validate": "newData.isString() && newData.val().length <= 200" },
