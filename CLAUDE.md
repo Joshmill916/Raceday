@@ -145,6 +145,15 @@ profile that follows them across every RaceDay track they race at.
   `rideGearField()`; rules caps 60 / year / 70000 / 70000). Free look is unchanged. A free driver's Card page has a
   My card / Preview Pro switch (`dvPreviewPro`, local only, resets on leaving the page) with a gold "Keep this look" →
   `proBuy`. Guard: `tests/test-driven-pro-look.js`
+- **Sponsor links** (2026-12-10, Pro): Settings shows one website box per saved sponsor (`sponsorLinksSettingsHtml`); `sponsorUrl()`
+  (same code in Driven and `/d/`) adds https://, refuses anything but http/https with a real host name, quotes/spaces, logins, >200 chars.
+  Stored as `P.sponsors[i].url`; the card gets `sponsorLinks` = JSON array of URLs in sponsor order (cap 1500, only for Pro with a link).
+  Pro hero sponsor plates become links (new tab, `rel=noopener nofollow ugc sponsored`); `/d/` re-checks Pro and every URL.
+  **Kid safety** (same block in both apps, keep identical): `SPONSOR_WORDS`/`SPONSOR_TLDS` refuse adult words/endings; `sponsorSafe()` asks
+  Cloudflare's family DNS (`family.cloudflare-dns.com/dns-query`, JSON, CORS ok; filtered = 0.0.0.0 / "Filtered") before a new website is
+  saved AND whenever a page shows it (`sponsorArm`, MutationObserver) — plates stay plain text unless 'ok' (fails closed). Tapping one shows
+  "You're leaving Driven" with the site (`sponsorLeave`) before `window.open`. The Driven Cards Backup sheet has a Sponsor websites column.
+  **Needs `firebase deploy --only database` BEFORE the app ships** (the card rules refuse unknown keys). Guard: `tests/test-driven-sponsor-links.js`
 - **Drivers on this phone** (added 2026-11-07, free): a parent can keep several kids on one phone. Each is a
   whole separate account; the ACTIVE one stays in `profiles_v1` (+ its rides key), the others in
   `profiles_family_v1` = `{order, stash:{memberId:{p, acct}}}` (memberId = primary ride id). Add / switch /
