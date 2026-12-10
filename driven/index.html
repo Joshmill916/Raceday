@@ -387,7 +387,14 @@
   .ph-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; display: flex; z-index: 2; }
   .ph-bar i { flex: 3; background: var(--tc); } .ph-bar i + i { flex: 2; background: var(--tc2, var(--tc)); } .ph-bar i + i + i { flex: 1; background: var(--tc3, var(--tc)); }
   .ph-spons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
-  .ph-spons a.s { text-decoration: none; box-shadow: inset 0 -3px 0 var(--tc2, var(--tc)); }
+  .ph-spons .s.lnk { cursor: pointer; box-shadow: inset 0 -3px 0 var(--tc2, var(--tc)); }
+  .sp-leave { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .sp-box { background: #fff; color: #14161b; border-radius: 14px; padding: 20px; width: 100%; max-width: 340px; font: 15px/1.45 system-ui, sans-serif; }
+  .sp-box b { display: block; font-size: 18px; margin-bottom: 6px; }
+  .sp-box p { margin: 0 0 10px; }
+  .sp-host { font-weight: 700; background: #eef0f3; border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; margin-bottom: 14px; }
+  .sp-btns { display: flex; gap: 10px; } .sp-btns button { flex: 1; padding: 12px; border-radius: 10px; border: 0; font: 700 15px system-ui, sans-serif; cursor: pointer; }
+  .sp-no { background: #eef0f3; color: #14161b; } .sp-go { background: #1f6fd6; color: #fff; }
   .ph-spons .s { flex: 1 1 auto; min-width: 0; max-width: 100%; background: var(--td); color: var(--ink-1); border-radius: 8px; padding: 9px 6px; text-align: center; font: 800 13px var(--display); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ph-ride { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .ph-ride .ph-photo { position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: var(--ink-2); }
@@ -1132,6 +1139,25 @@ function cardPayload() {
    website. Sent as sponsorLinks = JSON array of URLs in the same order as the sponsors string
    ('' = no link). Only for Pro and only when at least one sponsor has a link, so a free card is
    exactly what it was before (and a lapsed Pro's links drop off on the next publish). */
+function sponsorLinksStr() {
+  if (!tierAtLeast('pro')) return '';
+  var links = P.sponsors.map(function (s) { return sponsorUrl(s.url); });
+  return links.some(Boolean) ? JSON.stringify(links) : '';
+}
+function sponsorLinkField() { var v = sponsorLinksStr(); return v ? { sponsorLinks: v } : {}; }
+/* Sponsor link safety (2026-12-10). Many Driven drivers are kids, so a sponsor website must pass:
+   1. words / endings (SPONSOR_WORDS, SPONSOR_TLDS): refused outright, works offline;
+   2. Cloudflare's family DNS (adult + malware list): sponsorSafe() -> 'ok' | 'blocked' | 'nosite' | 'error'.
+      Driven checks before saving; every page that shows the link checks again when it shows it
+      (sponsorArm), so a site that turns bad later loses its link. Only 'ok' becomes tappable.
+   3. a "You're leaving Driven" step showing the site before it opens (sponsorLeave).
+   Same code in driven/index.html and d/index.html — keep them identical. */
+var SPONSOR_WORDS = /(porn|xxx|nsfw|hentai|onlyfans|camgirl|sexcam|livesex|sexshop|erotic|fetish|milf|nude|stripclub|escortservice)/i;
+var SPONSOR_TLDS = /\.(xxx|adult|sex|porn|sexy)$/i;
+function sponsorBadWord(u) {
+  try { var x = new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u); return SPONSOR_TLDS.test(x.hostname) || SPONSOR_WORDS.test(x.hostname + x.pathname); }
+  catch (e) { return SPONSOR_WORDS.test(String(u)); }
+}
 function sponsorUrl(u) {
   u = String(u || '').trim(); if (!u) return '';
   if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
@@ -1139,21 +1165,74 @@ function sponsorUrl(u) {
   try {
     var x = new URL(u);
     if (!/^https?:$/.test(x.protocol) || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(x.hostname) || x.username || x.password) return '';
+    if (sponsorBadWord(x.href)) return '';
     return x.href.length <= 200 ? x.href : '';
   } catch (e) { return ''; }
 }
-function sponsorLinksStr() {
-  if (!tierAtLeast('pro')) return '';
-  var links = P.sponsors.map(function (s) { return sponsorUrl(s.url); });
-  return links.some(Boolean) ? JSON.stringify(links) : '';
+var spSafeCache = {};
+function sponsorSafe(u) {
+  var host; try { host = new URL(u).hostname.toLowerCase(); } catch (e) { return Promise.resolve('error'); }
+  if (sponsorBadWord(u)) return Promise.resolve('blocked');
+  if (spSafeCache[host]) return spSafeCache[host];
+  var p = fetch('https://family.cloudflare-dns.com/dns-query?name=' + encodeURIComponent(host) + '&type=A', { headers: { accept: 'application/dns-json' } })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) {
+      if (!j) return 'error';
+      var filtered = (j.Comment || []).join(' ').indexOf('Filtered') >= 0
+        || (j.Answer || []).some(function (a) { return a.data === '0.0.0.0' || a.data === '::'; });
+      if (filtered) return 'blocked';
+      if (j.Status === 3) return 'nosite';
+      return j.Status === 0 ? 'ok' : 'error';
+    }, function () { return 'error'; })
+    .then(function (v) { if (v === 'error') delete spSafeCache[host]; return v; });
+  spSafeCache[host] = p;
+  return p;
 }
-function sponsorLinkField() { var v = sponsorLinksStr(); return v ? { sponsorLinks: v } : {}; }
-// A sponsor plate: a link (new tab) when Pro and the sponsor has a website, else plain text.
-function sponsorPlate(s, cls, linked) {
-  var u = linked ? sponsorUrl(s.url) : '';
-  return u ? '<a class="' + cls + ' lnk" href="' + esc(u) + '" target="_blank" rel="noopener nofollow ugc sponsored">' + esc(s.name) + '</a>'
-           : '<span class="' + cls + '">' + esc(s.name) + '</span>';
+// A sponsor plate that may become a link: plain text until sponsorArm() hears 'ok' for its site.
+function sponsorPlateHtml(name, url) {
+  var u = sponsorUrl(url);
+  return '<span class="s"' + (u ? ' data-sp="' + esc(u) + '"' : '') + '>' + esc(name) + '</span>';
 }
+function sponsorArm(root) {
+  var els = (root || document).querySelectorAll('[data-sp]:not([data-sp-armed])');
+  Array.prototype.forEach.call(els, function (el) {
+    el.setAttribute('data-sp-armed', '1');
+    sponsorSafe(el.getAttribute('data-sp')).then(function (v) {
+      if (v !== 'ok') return;
+      el.classList.add('lnk'); el.setAttribute('role', 'link'); el.setAttribute('tabindex', '0');
+      el.title = 'Visit ' + el.textContent + "'s website";
+    });
+  });
+}
+function sponsorLeave(u, name) {
+  var host = ''; try { host = new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return; }
+  var o = document.createElement('div'); o.className = 'sp-leave';
+  o.innerHTML = '<div class="sp-box" role="dialog" aria-modal="true" aria-label="Leaving Driven"><b>You\'re leaving Driven</b>'
+    + '<p>' + esc(name) + ' is a sponsor. Open their website?</p><div class="sp-host">' + esc(host) + '</div>'
+    + '<div class="sp-btns"><button type="button" class="sp-no">Cancel</button><button type="button" class="sp-go">Continue</button></div></div>';
+  o.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t === o || t.classList.contains('sp-no')) o.remove();
+    else if (t.classList.contains('sp-go')) { window.open(u, '_blank', 'noopener'); o.remove(); }
+  });
+  document.body.appendChild(o);
+  o.querySelector('.sp-go').focus();
+}
+(function () {
+  function open(e) {
+    var el = e.target.closest && e.target.closest('.lnk[data-sp]');
+    if (!el || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault(); sponsorLeave(el.getAttribute('data-sp'), el.textContent);
+  }
+  document.addEventListener('click', open); document.addEventListener('keydown', open);
+  // Arm plates as pages render them (both apps build pages with innerHTML).
+  var queued = false;
+  new MutationObserver(function () {
+    if (queued) return; queued = true;
+    setTimeout(function () { queued = false; sponsorArm(document); }, 50);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+})();
+
 // "The ride" (Pro): kart + helmet photos, kart and the year they started. Only keys with a value,
 // and only for Pro — a free card is exactly what it was before (and the card is written with
 // set(), so a lapsed Pro's ride drops off the public page on the next publish).
@@ -1672,7 +1751,7 @@ function dpProHero(preview) {
     + (d.number ? '<div class="ph-plate">' + esc(d.number) + '</div>' : '')
     + '<div class="ph-id"><div class="ph-name">' + esc(d.name) + '</div>' + (meta ? '<span class="dp-cap">' + meta + '</span>' : '') + '</div></div>'
     + '<div class="ph-bar"><i></i><i></i><i></i></div></div>';
-  if (P.sponsors.length) h += '<div class="ph-spons">' + P.sponsors.slice(0, 6).map(function (s) { return sponsorPlate(s, 's', !preview && tierAtLeast('pro')); }).join('') + '</div>';
+  if (P.sponsors.length) h += '<div class="ph-spons">' + P.sponsors.slice(0, 6).map(function (s) { return sponsorPlateHtml(s.name, !preview && tierAtLeast('pro') ? s.url : ''); }).join('') + '</div>';
   return h;
 }
 /* "The ride" (Pro): kart + helmet photos, kart and the year they started. preview shows the
@@ -2462,6 +2541,7 @@ function renderSettings() {
 }
 
 // Pro: one website box per saved sponsor. Free: a one-line note about it.
+var spChecked = {};   // websites that passed the family filter on this page load
 function sponsorLinksSettingsHtml() {
   if (!tierAtLeast('pro')) return '<p class="sub" style="margin:6px 0 0">Pro links each sponsor name on your page to their website.</p>';
   if (!P.sponsors.length) return '<p class="sub" style="margin:6px 0 0">Add your sponsors and save. Then you can give each one a website link.</p>';
@@ -2498,13 +2578,33 @@ function saveProfileFields() {
   }
   var sponsorsRaw = ($id('stSponsors').value || '').trim();
   // Websites by sponsor name: the boxes on screen (Pro), else what was saved before.
+  var spNeed = [];
   var spUrl = {}; P.sponsors.forEach(function (s) { if (s.url) spUrl[s.name.toLowerCase()] = s.url; });
   for (var si = 0; $id('stSpUrl' + si); si++) {
     var box = $id('stSpUrl' + si), raw = (box.value || '').trim(), key = String(box.getAttribute('data-name') || '').toLowerCase();
     if (!raw) { delete spUrl[key]; continue; }
+    var spName = box.getAttribute('data-name');
+    if (sponsorBadWord(raw)) { alert(spName + '\'s website can\'t be used on Driven. It\'s on a list of sites that aren\'t safe for kids.'); box.focus(); return; }
     var good = sponsorUrl(raw);
-    if (!good) { alert('That website for ' + box.getAttribute('data-name') + ' doesn\'t look right. Try something like smithauto.com'); box.focus(); return; }
+    if (!good) { alert('That website for ' + spName + ' doesn\'t look right. Try something like smithauto.com'); box.focus(); return; }
+    // A new or changed website is checked against the family filter before it's saved.
+    if (good !== spUrl[key] && !spChecked[good]) spNeed.push({ url: good, name: spName, box: box });
     spUrl[key] = good;
+  }
+  if (spNeed.length) {
+    Promise.all(spNeed.map(function (n) { return sponsorSafe(n.url); })).then(function (rs) {
+      for (var k = 0; k < rs.length; k++) {
+        var n = spNeed[k], host = new URL(n.url).hostname;
+        if (rs[k] === 'ok') { spChecked[n.url] = 1; continue; }
+        alert(rs[k] === 'blocked' ? n.name + '\'s website can\'t be used on Driven. It\'s on a list of sites that aren\'t safe for kids.'
+          : rs[k] === 'nosite' ? 'Couldn\'t find ' + host + '. Check the spelling of ' + n.name + '\'s website.'
+          : 'Couldn\'t check ' + n.name + '\'s website right now. Check your connection and save again.');
+        if (document.body.contains(n.box)) n.box.focus();
+        return;
+      }
+      if ($id('stSponsors')) saveProfileFields();
+    });
+    return;
   }
   P.sponsors = sponsorsRaw ? sponsorsRaw.split(',').map(function (s) { s = s.trim(); var o = { name: s }; if (spUrl[s.toLowerCase()]) o.url = spUrl[s.toLowerCase()]; return o; }).filter(function (s) { return s.name; }) : [];
   var crewRaw = ($id('stCrew').value || '').trim();
