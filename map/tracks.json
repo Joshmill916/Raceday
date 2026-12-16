@@ -1,0 +1,37 @@
+{
+  "updated": "2026-12-08",
+  "note": "Dirt kart tracks in IN, OH, MI, KY, IL. Town-level pins. Each track has a public page checked 2026-12-08. Add a track: one line below, with its source. Never mark which tracks use RaceDay.",
+  "tracks": [
+    {"name": "Farminghill Kart Club", "town": "Ashley", "state": "IN", "lat": 41.5273, "lng": -85.0655, "kind": "Outdoor dirt", "url": "https://www.facebook.com/profile.php?id=61573759416387"},
+    {"name": "Markinsville Kart Track", "town": "Cromwell", "state": "IN", "lat": 41.4006, "lng": -85.6158, "kind": "Outdoor dirt", "url": "https://www.facebook.com/profile.php?id=61593892587020"},
+    {"name": "Wide Open Acres", "town": "Spencerville", "state": "IN", "lat": 41.2831, "lng": -84.9219, "kind": "Outdoor dirt", "url": "https://www.facebook.com/profile.php?id=61594776126197"},
+    {"name": "Miller Raceway Park", "town": "Montgomery", "state": "IN", "lat": 38.6625, "lng": -87.0461, "kind": "Outdoor dirt", "url": "https://www.facebook.com/keithmillermrp"},
+    {"name": "Jennings County Kart Track", "town": "North Vernon", "state": "IN", "lat": 39.0062, "lng": -85.6236, "kind": "Outdoor dirt", "url": "https://www.facebook.com/profile.php?id=61553661040165"},
+    {"name": "Rumble in Fort Wayne", "town": "Fort Wayne", "state": "IN", "lat": 41.0800, "lng": -85.1386, "kind": "Indoor event", "url": "https://www.facebook.com/rumbleinfortwayne"},
+    {"name": "Cridersville Speedway", "town": "Cridersville", "state": "OH", "lat": 40.6542, "lng": -84.1508, "kind": "Outdoor dirt", "url": "https://www.facebook.com/profile.php?id=100057272897534"},
+    {"name": "Dirt Track at FRP", "town": "Fremont", "state": "OH", "lat": 41.3473, "lng": -83.1135, "kind": "Outdoor dirt", "url": "https://www.facebook.com/profile.php?id=61571178082283"},
+    {"name": "BearTrax Speedway", "town": "Woodsfield", "state": "OH", "lat": 39.7626, "lng": -81.1154, "kind": "Outdoor dirt", "url": "https://www.facebook.com/beartrax.speedway"},
+    {"name": "Ohio Indoor Kart Series", "town": "Rossburg", "state": "OH", "lat": 40.2789, "lng": -84.6375, "kind": "Indoor series", "url": "https://www.facebook.com/profile.php?id=100055228672204"},
+    {"name": "Marion Ohio Coliseum Racing", "town": "Marion", "state": "OH", "lat": 40.5887, "lng": -83.1285, "kind": "Indoor dirt", "url": "https://www.facebook.com/mocr20"},
+    {"name": "Owosso Kart Speedway", "town": "Owosso", "state": "MI", "lat": 42.9976, "lng": -84.1721, "kind": "Outdoor dirt", "url": "https://www.owossomotorsportspark.com/"},
+    {"name": "Liberty Indoors", "town": "Liberty", "state": "KY", "lat": 37.3184, "lng": -84.9394, "kind": "Indoor dirt", "url": "https://www.facebook.com/LibertyIndoors"},
+    {"name": "Willard Kartway", "town": "Willard", "state": "KY", "lat": 38.2118, "lng": -82.8971, "kind": "Outdoor dirt", "url": "https://www.facebook.com/profile.php?id=100057888120052"},
+    {"name": "HRW Raceway", "town": "Olmstead", "state": "KY", "lat": 36.7523, "lng": -87.0150, "kind": "Outdoor dirt", "url": "https://www.facebook.com/profile.php?id=100095312681077"},
+    {"name": "Corbin Kart Track", "town": "Corbin", "state": "KY", "lat": 36.9487, "lng": -84.0969, "kind": "Outdoor dirt", "url": "https://www.facebook.com/profile.php?id=61586871977123"},
+    {"name": "Spoon River Speedway Kart Track", "town": "Lewistown", "state": "IL", "lat": 40.3931, "lng": -90.1548, "kind": "Outdoor dirt", "url": "https://www.facebook.com/spoonriverspeedwaykarting"},
+    {"name": "Mid-State Kart Club", "town": "Dawson", "state": "IL", "lat": 39.8528, "lng": -89.4634, "kind": "Outdoor dirt", "url": "https://midstatekartclub.com/"},
+    {"name": "Bohmer's RT 66 Raceway", "town": "Pontiac", "state": "IL", "lat": 40.8809, "lng": -88.6298, "kind": "Outdoor dirt", "url": "https://www.facebook.com/bohmersrt66raceway"}
+  ],
+  "to_check": [
+    "Waynesfield Raceway Park, Waynesfield OH (directory lists a kart dirt oval; confirm karts)",
+    "Cerro Gordo Speedway, Cerro Gordo IL (WKA list says dirt oval; confirm karts)",
+    "Columbus Speedway Go Kart Racing, Columbus IN (no posts since Aug 2024)",
+    "Vestaburg Kart Speedway, Vestaburg MI (directory only, no page found)",
+    "Arthur Raceway, Reese MI (directory only)",
+    "2Brothers Raceway, Chillicothe OH; Wheelersburg Raceway OH; Circleville (Mid State Ohio Kart Club) OH; Caesars Creek Speedway, Wilmington OH (directory only)",
+    "Kentuckiana Kart Racing / I-65 Speedway (MyRacePass #4003; confirm town and surface)",
+    "Po' Boys Raceway, Hopkinsville KY; Briar Patch Raceway, Caneyville KY; Three Forks Raceway, Oakland KY; Russellville KY (directory only)",
+    "4-H Fairgrounds Go Kart Racing, Charlestown IN (MyRacePass #3582)",
+    "Baer Field dirt go-karts, Fort Wayne IN (MyRacePass #3280)"
+  ]
+}
