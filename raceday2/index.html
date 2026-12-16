@@ -7,6 +7,9 @@
 (function(){if(location.protocol!=='http:'||!/(^|\.)victoryraceday\.com$/.test(location.hostname))return;
 try{if(localStorage.getItem('raceday_v2'))return;}catch(e){}
 location.replace('https://'+location.host+location.pathname+location.search+location.hash);})();</script>
+<script>/* Printed Rumble business cards (Dec 2026): their RaceDay QR says /raceday2/?demo=1&from=qr. Josh wants
+   that to open the homepage, not the demo. Only that exact link; every other demo link is unchanged. */
+if(location.search==='?demo=1&from=qr')location.replace('/?from=qr');</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>RaceDay — Lineups, Results &amp; Points</title>
 <link rel="manifest" href="manifest.webmanifest">
