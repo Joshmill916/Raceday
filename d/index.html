@@ -329,9 +329,9 @@ function render(profileId, card, isPro, data, rides) {
   var name = str(card.name, 40), num = str(card.num, 8), home = str(card.hometown, 60), aka = str(card.aliases, 60);
   var team = /^#[0-9a-fA-F]{6}$/.test(card.teamColor || '') ? card.teamColor : '#1f6fd6';
   var initials = name.split(/\s+/).map(function (w) { return w[0] || ''; }).slice(0, 2).join('').toUpperCase();
-  var sponsors = str(card.sponsors, 160).split(' · ').filter(Boolean);
+  var sponsors = str(card.sponsors, 500).split(' · ').filter(Boolean);
   var crew = str(card.crew, 160).split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-  var bio = str(card.bio, 300), highlights = str(card.highlights, 300);
+  var bio = str(card.bio, 600), highlights = str(card.highlights, 300);
   var meta = [num ? '#' + esc(num) : '', home ? esc(home) : '', aka ? 'AKA ' + esc(aka) : ''].filter(Boolean).join(' · ');
   document.title = name + (num ? ' #' + num : '') + ' — Driven';
   document.documentElement.style.setProperty('--team', team);

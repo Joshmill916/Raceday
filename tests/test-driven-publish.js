@@ -130,6 +130,26 @@ const check = (name, ok, extra) => {
   check('when multiple fields are over cap simultaneously, the FIRST one in CARD_CAPS iteration order wins (name, not hometown)',
     /Name is too long/.test(orderCheck), orderCheck);
 
+  // 2026-12-19: drivers ran out of room for the bio (was 280) and sponsors (was 150).
+  // The boxes, CARD_CAPS, database.rules.json and /d/ must all allow the longer text.
+  await seedProfile();
+  const longer = await page.evaluate(() => {
+    P.driver.bio = 'B'.repeat(600);
+    P.sponsors = Array.from({ length: 20 }, (_, i) => ({ name: 'Sponsor Name ' + String(i).padStart(2, '0') + ' Inc' }));
+    save();
+    nav('settings');
+    const bioBox = document.getElementById('stBio'), spBox = document.getElementById('stSponsors');
+    return { tooLong: cardTooLong(), sp: cardStrings().sponsors.length, bioMax: bioBox && +bioBox.maxLength, spMax: spBox && +spBox.maxLength };
+  });
+  check('a 600-char bio and a 20-sponsor list (' + longer.sp + ' chars on the card) publish', longer.tooLong === null, longer.tooLong);
+  check('the bio box takes 600 characters', longer.bioMax === 600, longer.bioMax);
+  check('the sponsors box takes 400 characters', longer.spMax === 400, longer.spMax);
+  const rules = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'database.rules.json'), 'utf8')).rules.profiles.$id.card;
+  check('rules allow the same caps as the app (bio 600, sponsors 500)',
+    /<= 600$/.test(rules.bio['.validate']) && /<= 500$/.test(rules.sponsors['.validate']), rules.bio['.validate'] + ' / ' + rules.sponsors['.validate']);
+  const dPage = require('fs').readFileSync(require('path').join(__dirname, '..', 'd', 'index.html'), 'utf8');
+  check('/d/ shows the whole bio and sponsor list', /str\(card\.bio, 600\)/.test(dPage) && /str\(card\.sponsors, 500\)/.test(dPage));
+
   // ============================================================================
   console.log('\n=== 3. publishCard(): the actual Firebase write shape ===');
   await seedProfile();
