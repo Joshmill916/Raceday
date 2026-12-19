@@ -68,7 +68,7 @@ const PID = 'prof_retry000001';
   check('offline: it says it will try again', /couldn't reach the internet/.test(await home()));
   await start(1000);
   await mock('ok', null);
-  await page.evaluate(() => { P.driver.bio = 'x'.repeat(400); save(); return new Promise(r => setTimeout(r, 150)); });
+  await page.evaluate(() => { P.driver.bio = 'x'.repeat(700); save(); return new Promise(r => setTimeout(r, 150)); });
   t = await home();
   check('too long: it says which field', /isn't up to date/.test(t) && /bio|Bio|long/i.test(t) && (await cardWrites()) === 0, t.slice(0, 300));
 
