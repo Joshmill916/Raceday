@@ -2020,7 +2020,7 @@ function sanitizeProfileCard(profileId, card) {
   return {
     age: profStr(card.age, 8),
     hometown: profStr(card.hometown, 60),
-    sponsors: profStr(card.sponsors, 160),
+    sponsors: profStr(card.sponsors, 500),
     teamColor: /^#[0-9a-fA-F]{6}$/.test(card.teamColor || '') ? card.teamColor : '',
     teamColor2: /^#[0-9a-fA-F]{6}$/.test(card.teamColor2 || '') ? card.teamColor2 : '',   // Driven Pro accents
     teamColor3: /^#[0-9a-fA-F]{6}$/.test(card.teamColor3 || '') ? card.teamColor3 : '',

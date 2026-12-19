@@ -1257,8 +1257,8 @@ function otherOnCard() { return tierAtLeast('pro') && P.showOtherOnPage !== fals
 // Caps MUST match the .validate rules in FIREBASE-SYNC.md exactly.
 // Mirrors cardPayload()'s string fields WITHOUT the firebase timestamp sentinel, so it
 // can run before the SDK loads. updatedAt is numeric (no length cap) so it's not checked.
-var CARD_CAPS = { name: 40, num: 8, age: 8, hometown: 60, sponsors: 160, photo: 80000, premiumCode: 40,
-                  aliases: 60, bio: 300, highlights: 300, crew: 160, header: 140000, teamColor2: 7, teamColor3: 7,
+var CARD_CAPS = { name: 40, num: 8, age: 8, hometown: 60, sponsors: 500, photo: 80000, premiumCode: 40,
+                  aliases: 60, bio: 600, highlights: 300, crew: 160, header: 140000, teamColor2: 7, teamColor3: 7,
                   other: 8000, rides: 200, rideLabel: 30, kart: 60, since: 4, kartPhoto: 70000, helmetPhoto: 70000, sponsorLinks: 1500 };
 function cardStrings() {
   if (!P || !P.driver) return {};
@@ -1547,12 +1547,12 @@ function applyCardToProfile(p, card) {
   if (has('kartPhoto')) d.kartPhoto = photoOK(card.kartPhoto) ? card.kartPhoto : null;
   if (has('helmetPhoto')) d.helmetPhoto = photoOK(card.helmetPhoto) ? card.helmetPhoto : null;
   if (has('aliases')) d.aliases = str(card.aliases, 60);
-  if (has('bio')) d.bio = str(card.bio, 300);
+  if (has('bio')) d.bio = str(card.bio, 600);
   if (has('highlights')) d.highlights = str(card.highlights, 300);
   if (has('sponsors')) {
     // Keep this device's sponsor websites by name; the card's sponsorLinks (Pro) wins.
     var oldUrl = {}; (p.sponsors || []).forEach(function (s) { if (s && s.url) oldUrl[String(s.name).toLowerCase()] = s.url; });
-    p.sponsors = str(card.sponsors, 160).split(' · ').map(function (n) { n = n.trim(); var o = { name: n }; if (oldUrl[n.toLowerCase()]) o.url = oldUrl[n.toLowerCase()]; return o; }).filter(function (x) { return x.name; });
+    p.sponsors = str(card.sponsors, 500).split(' · ').map(function (n) { n = n.trim(); var o = { name: n }; if (oldUrl[n.toLowerCase()]) o.url = oldUrl[n.toLowerCase()]; return o; }).filter(function (x) { return x.name; });
     if (has('sponsorLinks')) {
       var sl = null; try { sl = JSON.parse(str(card.sponsorLinks, 1500)); } catch (e) {}
       if (Array.isArray(sl)) p.sponsors.forEach(function (s, i) { var u = sponsorUrl(sl[i]); if (u) s.url = u; });
@@ -2494,9 +2494,9 @@ function renderSettings() {
     + '<label style="display:flex;gap:10px;align-items:center;margin:6px 0;text-transform:none;letter-spacing:0"><input type="checkbox" id="stShowHome"' + (d.showHome !== false ? ' checked' : '') + ' style="width:22px;height:22px;flex:none">Show my hometown</label>'
     + '<label style="display:flex;gap:10px;align-items:center;margin:6px 0;text-transform:none;letter-spacing:0"><input type="checkbox" id="stShowAge"' + (d.showAge !== false ? ' checked' : '') + ' style="width:22px;height:22px;flex:none">Show my age</label>'
     + '<p class="sub" style="margin:4px 0 0">Turning one off takes it off your public page and off the card tracks see. Under 18? You may want both off.</p>'
-    + '<label>Bio (max 280 characters)</label><textarea id="stBio" maxlength="280">' + esc(d.bio) + '</textarea>'
+    + '<label>Bio (max 600 characters)</label><textarea id="stBio" maxlength="600">' + esc(d.bio) + '</textarea>'
     + '<label>Career highlights (max 280 characters)</label><textarea id="stHighlights" maxlength="280" placeholder="2025 track champion, 3x feature winner...">' + esc(d.highlights || '') + '</textarea>'
-    + '<label>Sponsors (comma-separated)</label><input type="text" id="stSponsors" maxlength="150" value="' + esc(P.sponsors.map(function (s) { return s.name; }).join(', ')) + '" placeholder="Smith Auto, Apex Racing">'
+    + '<label>Sponsors (comma-separated)</label><input type="text" id="stSponsors" maxlength="400" value="' + esc(P.sponsors.map(function (s) { return s.name; }).join(', ')) + '" placeholder="Smith Auto, Apex Racing">'
     + sponsorLinksSettingsHtml()
     + '<label>Crew (comma-separated)</label><input type="text" id="stCrew" maxlength="150" value="' + esc(P.crew.map(function (c) { return c.name; }).join(', ')) + '" placeholder="Jamie Park (wrench), Alex Cho (spotter)">'
     + '<button class="btn btn-primary btn-block" onclick="saveProfileFields()" style="margin-top:16px">Save changes</button>'
@@ -3226,7 +3226,7 @@ function alertsRowHtml(onHome) {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-10.v37';
+const APP_VERSION = '2026-12-19.v38';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).

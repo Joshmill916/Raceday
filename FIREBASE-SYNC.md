@@ -161,7 +161,7 @@ Publish this any time — it only tightens what's already accepted; no app code
 depends on it.
 
 **Current caps live in `database.rules.json`** (the snippet above is the original
-version). Later additions: `aliases` 60, `bio`/`highlights` 300, `crew` 160, `header`
+version). Later additions: `aliases` 60, `bio` 600 (was 300 until 2026-12-19), `highlights` 300, `sponsors` 500 (was 160), `crew` 160, `header`
 140000, `teamColor2`/`teamColor3` 7, `other` 8000, `rides` 200 and `rideLabel` 30.
 `rides`/`rideLabel` tie a multi-ride account's cards together: `rides` lists every
 ride's link code and name, primary first (`CODE:Name|CODE:Name`); `/d/` shows them as
