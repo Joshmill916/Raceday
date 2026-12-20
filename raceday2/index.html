@@ -1521,7 +1521,7 @@ function heatArrays(racers, cls) {
     });
     return groups.map(g => g.slice().sort((a, b) => a.pill - b.pill));
   }
-  return buildHeats(invertField(racers, cls), clsHeat(cls));
+  return buildHeats(invertField(racers, cls), clsHeat(cls), isNys(cls) ? 'alternate' : '');
 }
 function pillsUsed(clsId) { return new Set(S.raceDay.entries.filter(e => e.classId === clsId).map(e => e.pill)); }
 function drawPill(clsId) {
@@ -1530,7 +1530,7 @@ function drawPill(clsId) {
   // Qualifying-format class (1 heat or straight-to-mains): skip the random draw —
   // the pill is only a placeholder grid slot, replaced the moment qualifying sets the
   // real order. Hand out the next free slot in sign-up order (never runs out, no spin).
-  if (classHeats(cls) !== 2) {
+  if (classHeats(cls) !== 2 && !isNys(cls)) {
     let p = 1; while (used.has(p)) p++;
     return p;
   }
@@ -1540,11 +1540,11 @@ function drawPill(clsId) {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 function posText(pos) { return { row: Math.ceil(pos / 2), side: pos % 2 === 1 ? 'Inside' : 'Outside' }; }
-function buildHeats(racers, max) {
+function buildHeats(racers, max, fill) {
   if (!racers.length) return [];
   const n = Math.ceil(racers.length / max);          // racers already sorted by pill
   const heats = Array.from({ length: n }, () => []);
-  if (S.settings.heatFill === 'block') {
+  if ((fill || S.settings.heatFill) === 'block') {
     // Block: heat 1 gets the lowest block of pills, heat 2 the next, and so on.
     const per = Math.ceil(racers.length / n);
     racers.forEach((r, i) => heats[Math.floor(i / per)].push(r));
@@ -1555,8 +1555,9 @@ function buildHeats(racers, max) {
   }
   return heats;
 }
-function classInvertN(cls) { const n = cls ? (parseInt(cls.invert) || 0) : 0; return n >= 2 ? n : 0; }
+function classInvertN(cls) { const n = cls && cls.rules !== 'nys' ? (parseInt(cls.invert) || 0) : 0; return n >= 2 ? n : 0; }
 function classHeats(cls) {
+  if (cls && cls.rules === 'nys') return 1;   // NYS: one round of pill-draw heats
   if (cls && (cls.heats === 0 || cls.heats === '0')) return 0;
   return (cls && (cls.heats === 1 || cls.heats === '1')) ? 1 : 2;
 }
@@ -1572,8 +1573,8 @@ function invertWithinHeats(heats, cls) {
 }
 function invertTop(list, n) { n = parseInt(n) || 0; return (n >= 2 && list.length >= 2) ? [...list.slice(0, n).reverse(), ...list.slice(n)] : list; }
 function clsFeatInvert(cls)  { const c = (cls && typeof cls === 'object') ? cls : (classById(cls) || {}); const n = parseInt(c.invertFeature) || 0; return n >= 2 ? n : 0; }
-function clsBMainInvert(cls) { const c = (cls && typeof cls === 'object') ? cls : (classById(cls) || {}); const n = parseInt(c.invertBMain) || 0; return n >= 2 ? n : 0; }
-function clsHeat(cls)    { const c = (cls && typeof cls === 'object') ? cls : (classById(cls) || {}); return c.maxHeat    > 0 ? c.maxHeat    : S.settings.maxHeat; }
+function clsBMainInvert(cls) { const c = (cls && typeof cls === 'object') ? cls : (classById(cls) || {}); const n = c.rules === 'nys' ? 0 : parseInt(c.invertBMain) || 0; return n >= 2 ? n : 0; }
+function clsHeat(cls)    { const c = (cls && typeof cls === 'object') ? cls : (classById(cls) || {}); if (c.rules === 'nys') return 8; return c.maxHeat    > 0 ? c.maxHeat    : S.settings.maxHeat; }
 function clsFeature(cls) { const c = (cls && typeof cls === 'object') ? cls : (classById(cls) || {}); return c.maxFeature > 0 ? c.maxFeature : S.settings.maxFeature; }
 function clsBMain(cls)   { const c = (cls && typeof cls === 'object') ? cls : (classById(cls) || {}); return c.maxBMain   > 0 ? c.maxBMain   : S.settings.maxBMain; }
 function heatSet(racers, cls) {
@@ -1622,8 +1623,9 @@ function finLabel(v) { return v == null ? '·' : v; }
    spot gained from the heat's starting grid (set 1 as drawn, set 2 reversed). Most points
    wins; ties still go to the pill draw. DNF/DNS/DQ score nothing for that heat. */
 const PASSING_DEFAULT = { finish: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1], perSpot: 1 };
-function isPassing(cls) { return !!cls && cls.heatScoring === 'passing' && classHeats(cls) >= 1; }
+function isPassing(cls) { return !!cls && (cls.heatScoring === 'passing' || isNys(cls)) && classHeats(cls) >= 1; }
 function passingCfg(cls) {
+  if (isNys(cls)) return { finish: NYS_HEAT, perSpot: 1 };
   const p = (cls && cls.passing) || {};
   const finish = Array.isArray(p.finish) && p.finish.length ? p.finish : PASSING_DEFAULT.finish;
   const perSpot = p.perSpot != null && +p.perSpot >= 0 ? +p.perSpot : PASSING_DEFAULT.perSpot;
@@ -1640,6 +1642,100 @@ function heatStarts(racers, cls) {
     [...heat].reverse().forEach((r, i) => { s2[r.id] = i + 1; });
   });
   return { s1, s2 };
+}
+/* NASCAR Youth Series — 2026 NYS National Rule Book, as written (a class rule set: cls.rules === 'nys').
+   Heats (§203 + Appendix heat setup): pill draw, at most 8 cars a heat, pills dealt across the heats
+   (1,2,3,4 are the poles of heats 1-4). One round of heats. Passing points: 55-52-49-46-43-40-37-34-31-28
+   by finish + 1 per car passed, from the actual heat lineup. Most points starts up front; a tie goes to
+   the driver who earned the points first (the earlier heat), then the pill draw.
+   Mains (Appendix Tables 1 + 3): 12 cars or fewer all start the A-main (RaceDay's "feature"). More: the
+   top 6 lock into the A-main, the next 6 into the B-main, and so on down; the top 4 of each lower main
+   start 7th-10th in the main above, its 5th is the X car (alternate); the bottom main takes the rest
+   (up to 10), which gives exactly Table 1's number of lower mains for 13-45 cars.
+   Race points (§306/307, "may be used at local club races"): A-main 60-57-54-51-48-45-42-39-36-33-31-29;
+   B-main 5th-10th 25-23-21-19-17-15 (the 4 that transfer score in the A-main); 10 for everyone who
+   doesn't transfer past the C-main. DNF/DNS/DQ score by where they dropped out; a driver who doesn't
+   attempt the main (no result) gets last-place points. Unsportsmanlike / illegal DQ = no points for the
+   day: the entry's "No pts" button. Rain-outs (§307) per class on the Results page. */
+const NYS_HEAT = [55, 52, 49, 46, 43, 40, 37, 34, 31, 28];
+const NYS_A = [60, 57, 54, 51, 48, 45, 42, 39, 36, 33, 31, 29];
+const NYS_B = [0, 0, 0, 0, 25, 23, 21, 19, 17, 15];
+const NYS_RAIN = {
+  heats: 'Rained out before every heat was run — 30 points each',
+  mains: 'Heats run, mains rained out — A-main 45 · B-main 21 · C-main and lower 10',
+  amain: 'Lower mains run, A-main rained out — A-main drivers 45'
+};
+function isNys(cls) { const c = (cls && typeof cls === 'object') ? cls : classById(cls); return !!c && c.rules === 'nys'; }
+function nysRain(clsId) { const r = (S.raceDay.rainOut || {})[clsId]; return NYS_RAIN[r] ? r : ''; }
+/* Table 1: how many lower mains a class of n cars runs. */
+function nysLowerMains(n) { if (n <= 12) return 0; let k = 1; while (6 * (k - 1) + 10 < n - 6) k++; return k; }
+function nysFeatureData(clsId, standings) {
+  const n = standings.length, T = 4;
+  if (n <= 12) return { mode: 'nys', locked: standings, mains: [], transferred: [], transfers: T, toFeatureSpots: 0 };
+  const k = nysLowerMains(n);
+  const field = [];
+  for (let i = 0; i < k; i++) field.push(standings.slice(6 + 6 * i, i === k - 1 ? n : 12 + 6 * i));
+  for (let i = k - 1; i >= 1; i--) field[i - 1] = field[i - 1].concat(mainTopIds(clsId, i, field[i], T));
+  const res = getRes(clsId), mains = [];
+  for (let i = k - 1; i >= 0; i--) {
+    const made = mainTopIds(clsId, i, field[i], T);
+    const x = nysPlaces(field[i], r => res[bmKey(i, r.id)]).find(r => !made.some(m => m.id === r.id) && typeof res[bmKey(i, r.id)] === 'number');
+    mains.push({ label: mainLabel(i), drivers: field[i], key: i, feeds: i === 0 ? 'the feature' : mainLabel(i - 1), made, xCar: x ? x.id : null });
+  }
+  return { mode: 'nys', locked: standings.slice(0, 6), mains, transferred: mainTopIds(clsId, 0, field[0], T), transfers: T, toFeatureSpots: T };
+}
+/* §305 order of finish: finishers by position, then DNF, DNS, DQ (each in starting order). Drivers
+   with no result are left out. Returns the drivers in that order; place = index + 1. */
+function nysPlaces(grid, val) {
+  return grid.map((r, i) => ({ r, i, v: val(r) })).filter(x => x.v != null)
+    .sort((a, b) => {
+      const an = typeof a.v === 'number', bn = typeof b.v === 'number';
+      if (an && bn) return a.v - b.v || a.i - b.i;
+      if (an !== bn) return an ? -1 : 1;
+      return (OUT_ORDER[a.v] || 9) - (OUT_ORDER[b.v] || 9) || a.i - b.i;
+    }).map(x => x.r);
+}
+function nysDayPoints(clsId) {
+  const fd = featureData(clsId), res = getRes(clsId), rain = nysRain(clsId);
+  const aGrid = featureGridOrder(fd, clsId);
+  const bMain = fd.mains.find(m => m.key === 0);
+  const pts = {};
+  if (rain === 'heats') classRacers(clsId).forEach(r => { pts[r.id] = 30; });
+  else if (rain === 'mains') {
+    const aIds = new Set(fd.locked.map(r => r.id));
+    const bIds = new Set(bMain ? bMain.drivers.slice(0, 6).map(r => r.id) : []);
+    classRacers(clsId).forEach(r => { pts[r.id] = aIds.has(r.id) ? 45 : bIds.has(r.id) ? 21 : 10; });
+  } else {
+    if (rain !== 'amain' && !aGrid.some(r => res['ft_' + r.id] != null)) return null;
+    classRacers(clsId).forEach(r => { pts[r.id] = 10; });      // didn't transfer past the C-main
+    if (bMain) {
+      const placed = nysPlaces(bMain.drivers, r => res[bmKey(0, r.id)]);
+      bMain.drivers.forEach(r => {
+        const at = placed.findIndex(x => x.id === r.id);
+        const place = at >= 0 ? at + 1 : bMain.drivers.length;   // no result = didn't attempt = last place
+        pts[r.id] = NYS_B[place - 1] || 0;
+      });
+    }
+    if (rain === 'amain') aGrid.forEach(r => { pts[r.id] = 45; });
+    else {
+      const placed = nysPlaces(aGrid, r => res['ft_' + r.id]);
+      aGrid.forEach(r => {
+        const at = placed.findIndex(x => x.id === r.id);
+        const place = at >= 0 ? at + 1 : aGrid.length;
+        pts[r.id] = NYS_A[Math.min(place, NYS_A.length) - 1];
+      });
+    }
+  }
+  S.raceDay.entries.filter(e => e.classId === clsId && (e.noPoints || (driverById(e.driverId) || {}).noPoints)).forEach(e => { delete pts[e.driverId]; });
+  return pts;
+}
+function setNysRain(clsId, val) {
+  if (resLocked(clsId)) { alert('Results for ' + classById(clsId).name + ' are locked.'); renderClassResults(clsId); return; }
+  const old = nysRain(clsId);
+  if (!S.raceDay.rainOut) S.raceDay.rainOut = {};
+  if (NYS_RAIN[val]) S.raceDay.rainOut[clsId] = val; else delete S.raceDay.rainOut[clsId];
+  if (old !== nysRain(clsId)) logAudit('Rain-out', old ? NYS_RAIN[old] : 'none', nysRain(clsId) ? NYS_RAIN[nysRain(clsId)] : 'none', classById(clsId).name);
+  save(); renderClassResults(clsId);
 }
 function heatTotalTag(cls, s) { return (isPassing(cls) ? 'Passing pts ' : 'Heat total ') + s.pts; }
 function calcStandings(clsId) {
@@ -1662,7 +1758,7 @@ function calcStandings(clsId) {
       : (f1 != null ? finPoints(f1, n) : 0) + (f2 != null ? finPoints(f2, n) : 0);
     return { ...r, pts, scored, f1, f2 };
   }).sort(passing
-    ? (a, b) => (b.scored - a.scored) || (b.pts - a.pts) || (a.pill - b.pill)
+    ? (a, b) => (b.scored - a.scored) || (b.pts - a.pts) || (isNys(cls) ? heatOf[a.id] - heatOf[b.id] : 0) || (a.pill - b.pill)
     : (a, b) => (b.scored - a.scored) || (a.pts - b.pts) || (a.pill - b.pill));
 }
 function classComplete(clsId) { const s = calcStandings(clsId), need = classHeats(classById(clsId)); return s.length > 0 && s.every(x => x.scored === need); }
@@ -1692,6 +1788,7 @@ function featureData(clsId) {
 function featureGridOrder(fd, clsId) { return invertTop([...fd.locked, ...fd.transferred], clsFeatInvert(clsId)); }
 function featureDataRaw(clsId) {
   const standings = calcStandings(clsId);
+  if (isNys(clsId)) return nysFeatureData(clsId, standings);
   const maxFeature = clsFeature(clsId), maxBMain = clsBMain(clsId);
   const { transfers } = S.settings;
   const mode = S.settings.bmainMode || 'single';
@@ -1775,6 +1872,7 @@ function featureFinish(clsId) {
 }
 function dayPoints(clsId) {
   if (!isPointsRace(clsId)) return null;
+  if (isNys(clsId)) return nysDayPoints(clsId);
   const fin = featureFinish(clsId);
   if (!fin.length) return null;
   const { mode, table, beyond } = classPointsCfg(clsId);
@@ -2546,7 +2644,7 @@ function archiveDay() {
   // value (a DNF/DNS/DQ string too) counts as entered.
   const incomplete = [];
   S.classes.forEach(cls => {
-    if (!isPointsRace(cls.id)) return;
+    if (!isPointsRace(cls.id) || (isNys(cls) && nysRain(cls.id))) return;
     const fd = featureData(cls.id);
     const field = [...fd.locked, ...fd.transferred];
     if (!field.length) return;
@@ -5614,6 +5712,10 @@ function renderClassResults(clsId) {
   let h = resultGovBar(clsId);
   h += '<div class="spread" style="margin-bottom:12px">'
     + pointsRaceToggle(clsId, fd, res)
+    + (isNys(cls) ? '<label class="tiny" style="display:inline-flex;align-items:center;gap:6px;margin:0"><b>Rain-out</b><select style="width:auto;max-width:100%" onchange="setNysRain(' + clsId + ',this.value)">'
+        + '<option value="">No rain-out</option>'
+        + Object.keys(NYS_RAIN).map(k => '<option value="' + k + '"' + (nysRain(clsId) === k ? ' selected' : '') + '>' + esc(NYS_RAIN[k]) + '</option>').join('')
+        + '</select></label>' : '')
     + '<span class="push"></span>'
     + '<div class="seg seg-plate">'
     +   '<button class="' + (UI.scoreMode === 'tap' ? 'on' : '') + '" onclick="setScoreMode(\'tap\')" title="Tap drivers in the order they finished">Tap order</button>'
@@ -5625,7 +5727,7 @@ function renderClassResults(clsId) {
 
   /* --- heats (a straight-to-mains class races none) --- */
   if (heats >= 1) {
-    h += '<div class="slbl">' + (heats === 1 ? 'Qualifying heat' : 'Set 1 heats — pill order') + '</div>';
+    h += '<div class="slbl">' + (isNys(cls) ? 'Heats — pill draw (NASCAR Youth Series)' : heats === 1 ? 'Qualifying heat' : 'Set 1 heats — pill order') + '</div>';
     set1.forEach((heat, hi) => { h += heatGroup(clsId, 'h1', hi, heat, ''); });
     if (heats === 2) {
       h += '<div class="slbl">Set 2 heats — inverted</div>';
@@ -5643,6 +5745,7 @@ function renderClassResults(clsId) {
     + '<div class="hb"><div class="hh"><span>' + (heats === 0 ? 'Seeds' : 'Standings') + '</span>'
     + '<small class="tiny">' + (heats === 0
         ? 'fastest qualifier is the top seed · mains fill straight from here'
+        : isNys(cls) ? '55-52-49… by finish + 1 per car passed · most points starts up front · ties go to the earlier heat, then the pill draw'
         : isPassing(cls) ? 'finish points + ' + passingCfg(cls).perSpot + ' per spot gained · most wins · ties go to the pill draw'
         : 'finishes added up · low wins · ties go to the pill draw') + '</small></div>'
     + standings.map((s, i) => {
@@ -5660,6 +5763,7 @@ function renderClassResults(clsId) {
 
   /* --- B-mains --- */
   const bmInv = clsBMainInvert(clsId);
+  const dpAll = isNys(cls) ? dayPoints(clsId) : null;
   fd.mains.forEach(m => {
     const gid = 'bm' + m.key;
     _scoreGroups[gid] = {
@@ -5667,13 +5771,15 @@ function renderClassResults(clsId) {
       drivers: m.drivers.map(r => ({
         id: r.id, name: r.name, num: r.num,
         sub: (heats === 0 ? (r.qualTime ? '⏱ ' + r.qualTime : 'seed P' + r.pill) : 'total ' + r.pts),
-        tag: m.made.some(t => t.id === r.id) ? '<span class="transfer-tag">→ ' + esc(m.feeds) + '</span>' : ''
+        tag: (m.made.some(t => t.id === r.id) ? '<span class="transfer-tag">→ ' + esc(isNys(cls) && m.key === 0 ? 'the A-main' : m.feeds) + '</span>' : '')
+          + (m.xCar === r.id ? '<span class="transfer-tag">X car (alternate)</span>' : '')
+          + (dpAll && m.key === 0 && res[bmKey(0, r.id)] != null && !m.made.some(t => t.id === r.id) ? '<span class="transfer-tag">+' + dpAll[r.id] + ' pts</span>' : '')
       }))
     };
     h += '<div class="slbl">' + esc(m.label) + '</div>'
       + raceEntry(Object.assign({}, _scoreGroups[gid], {
           headClass: ' bmain',
-          sub: 'top ' + fd.transfers + ' → ' + esc(m.feeds) + (bmInv ? ' · top ' + bmInv + ' start inverted' : '')
+          sub: 'top ' + fd.transfers + ' → ' + esc(isNys(cls) && m.key === 0 ? 'the A-main' : m.feeds) + (isNys(cls) ? ' · 5th is the X car' : '') + (bmInv ? ' · top ' + bmInv + ' start inverted' : '')
         }));
   });
 
@@ -5696,14 +5802,14 @@ function renderClassResults(clsId) {
   const ftDrivers = ftRows.filter(x => !x.tbd).map(x => ({
     id: x.r.id, name: x.r.name, num: x.r.num,
     tag: x.tag + (dp && res['ft_' + x.r.id] != null
-      ? '<span class="transfer-tag">+' + (typeof res['ft_' + x.r.id] === 'number' ? dp[x.r.id] : S.settings.points.beyond) + ' pts</span>'
+      ? '<span class="transfer-tag">+' + (isNys(cls) || typeof res['ft_' + x.r.id] === 'number' ? dp[x.r.id] : S.settings.points.beyond) + ' pts</span>'
       : '')
   }));
   _scoreGroups.ft = { gid:'ft', clsId, title:'Feature', prefix: id => 'ft_' + id, drivers: ftDrivers };
 
-  h += '<div class="slbl">Feature lineup &amp; finish</div>'
+  h += '<div class="slbl">' + (isNys(cls) ? 'A-main lineup &amp; finish' : 'Feature lineup &amp; finish') + '</div>'
     + raceEntry(Object.assign({}, _scoreGroups.ft, {
-        title: '🏁 Feature',
+        title: isNys(cls) ? '🏁 A-main' : '🏁 Feature',
         headClass: ' feat',
         sub: (fd.mains.length
               ? fd.locked.length + (heats === 0 ? ' on qualifying' : isPassing(cls) ? ' on passing points' : ' on heat totals') + ' + ' + fd.toFeatureSpots + ' transferring up'
@@ -5994,12 +6100,14 @@ function secSchedule() {
    top-level fields) and travel between tracks as a .json file: fmtCheck() reads every rule
    first and refuses the whole file if any rule asks for something RaceDay can't run.
    Track-wide choices (B-main style, transfers, heat fill) stay in Race format. */
-const FMT_KEYS = ['heats', 'invert', 'invertScope', 'invertFeature', 'invertBMain', 'maxHeat', 'maxFeature', 'maxBMain', 'laps'];
+const FMT_KEYS = ['rules', 'heats', 'invert', 'invertScope', 'invertFeature', 'invertBMain', 'maxHeat', 'maxFeature', 'maxBMain', 'laps'];
 const FMT_LIMITS = { invert: 99, invertFeature: 40, invertBMain: 30, maxHeat: 30, maxFeature: 40, maxBMain: 30 };
 const FORMAT_PRESETS = [
-  { id: 'pill2', name: 'Pill draw, 2 heats', rules: { heats: 2, invert: 0, invertFeature: 0, invertBMain: 0 } },
-  { id: 'qual1', name: 'One qualifying heat', rules: { heats: 1, invert: 0, invertFeature: 0, invertBMain: 0 } },
-  { id: 'qual0', name: 'Qualify to feature', rules: { heats: 0, invert: 0, invertFeature: 0, invertBMain: 0 } }
+  { id: 'pill2', name: 'Pill draw, 2 heats', rules: { rules: '', heats: 2, invert: 0, invertFeature: 0, invertBMain: 0 } },
+  { id: 'qual1', name: 'One qualifying heat', rules: { rules: '', heats: 1, invert: 0, invertFeature: 0, invertBMain: 0 } },
+  { id: 'qual0', name: 'Qualify to feature', rules: { rules: '', heats: 0, invert: 0, invertFeature: 0, invertBMain: 0 } },
+  // 2026 NYS National Rule Book: heats, mains ladder and race points (see isNys). A-main invert is optional there, so off.
+  { id: 'nys', name: 'NASCAR Youth Series (2026 rulebook)', rules: { rules: 'nys', heats: 1, invert: 0, invertFeature: 0, invertBMain: 0 } }
 ];
 function fmtSaved() { return Array.isArray(S.settings.formats) ? S.settings.formats : []; }
 function fmtAll() { return FORMAT_PRESETS.map(f => Object.assign({ builtIn: true }, f)).concat(fmtSaved()); }
@@ -6016,7 +6124,10 @@ function fmtCheck(raw) {
   };
   Object.keys(raw).forEach(k => {
     const v = raw[k];
-    if (k === 'heats') {
+    if (k === 'rules') {
+      if (v === 'nys' || v === '') rules.rules = v;
+      else problems.push('It asks for the rule set ' + JSON.stringify(v) + '. RaceDay knows "nys" (NASCAR Youth Series) or "" (none).');
+    } else if (k === 'heats') {
       if ([0, 1, 2].includes(Number(v)) && String(v).trim() !== '') rules.heats = Number(v);
       else problems.push('It asks for ' + JSON.stringify(v) + ' heat sets. RaceDay runs 2 (pill draw), 1 (one qualifying heat) or 0 (qualify straight to the mains).');
     } else if (k === 'invertScope') {
@@ -6045,16 +6156,18 @@ function fmtCheck(raw) {
 function fmtFromClass(c) {
   const laps = {};
   ['heat', 'bmain', 'feature'].forEach(k => { laps[k] = classLaps(c, k); });
-  return { heats: classHeats(c), invert: classInvertN(c), invertScope: c.invertScope === 'heat' ? 'heat' : 'field',
+  return { rules: c.rules === 'nys' ? 'nys' : '', heats: classHeats(c), invert: classInvertN(c), invertScope: c.invertScope === 'heat' ? 'heat' : 'field',
     invertFeature: clsFeatInvert(c), invertBMain: clsBMainInvert(c),
     maxHeat: c.maxHeat > 0 ? +c.maxHeat : 0, maxFeature: c.maxFeature > 0 ? +c.maxFeature : 0, maxBMain: c.maxBMain > 0 ? +c.maxBMain : 0, laps };
 }
 /* Only the keys a format names are touched — a built-in leaves sizes and laps alone. */
 function fmtApply(c, rules) {
+  if (!('rules' in rules)) delete c.rules;   // any format without the NYS rule set leaves it
   FMT_KEYS.forEach(k => {
     if (!(k in rules)) return;
     const v = rules[k];
-    if (k === 'heats') c.heats = v;
+    if (k === 'rules') { if (v === 'nys') c.rules = 'nys'; else delete c.rules; }
+    else if (k === 'heats') c.heats = v;
     else if (k === 'invertScope') c.invertScope = v;
     else if (k === 'invert' || k === 'invertFeature' || k === 'invertBMain') c[k] = v >= 2 ? v : 0;
     else if (k === 'laps') {
@@ -6066,7 +6179,9 @@ function fmtApply(c, rules) {
 }
 function fmtMatches(c, rules) {
   const now = fmtFromClass(c);
+  if (now.rules && !('rules' in rules)) return false;
   return Object.keys(rules).every(k => {
+    if (k === 'rules') return (rules.rules || '') === now.rules;
     if (k === 'invertScope') return !now.invert || now.invertScope === rules[k];
     if (k === 'laps') return ['heat', 'bmain', 'feature'].every(lk => !(lk in rules.laps) || (rules.laps[lk] || 0) === now.laps[lk]);
     return (rules[k] || 0) === now[k];
@@ -9033,6 +9148,7 @@ function saveClassInfo(id, field, val) {
 }
 function setClassFormat(id, val) {
   const c = classById(id); if (!c) return;
+  delete c.rules;
   if (val === 'standard') { c.invert = 0; }
   else { c.invertScope = val; if (!(classInvertN(c))) c.invert = 4; }
   save(); renderClsList(); renderGrid();
@@ -9055,8 +9171,15 @@ function setClassSize(id, field, val) {
   save(); renderClsList(); renderGrid();
   if (curPage === 'results') renderResults();
 }
+function setClassNys(id, on) {
+  const c = classById(id); if (!c) return;
+  if (on) c.rules = 'nys'; else delete c.rules;
+  save(); renderClsList(); renderGrid();
+  if (curPage === 'results') renderResults();
+}
 function setClassHeats(id, val) {
   const c = classById(id); if (!c) return;
+  delete c.rules;
   const wasQual = classHeats(c) !== 2;
   c.heats = (String(val) === '1') ? 1 : (String(val) === '0') ? 0 : 2;
   save(); renderClsList(); renderGrid();
@@ -10031,6 +10154,9 @@ function clsPointsKey(c) {
   return 'custom';
 }
 function clsScoringMarkup(c) {
+  if (isNys(c)) return '<div class="tiny" style="margin-top:8px"><b>NASCAR Youth Series rules (2026 rulebook)</b> — pill-draw heats of up to 8, passing points 55-52-49… + 1 per car passed, '
+    + 'top 6 lock into the A-main with 4 transferring up from each lower main, race points A-main 60-57-54… / B-main 25-23-21… / C-main and lower 10. '
+    + '<button class="btn btn-sm" onclick="setClassNys(' + c.id + ',false)">Stop using these rules</button></div>';
   const pk = clsPointsKey(c), pc = passingCfg(c), canPass = classHeats(c) >= 1;
   const trackKey = currentPointsPreset();
   const trackLbl = trackKey ? POINT_PRESETS[trackKey].label : 'custom';
