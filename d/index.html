@@ -53,6 +53,7 @@ location.replace('https://'+location.host+location.pathname+location.search+loca
   .btn { flex: 1; text-align: center; padding: 11px; border-radius: 10px; font: 700 14px var(--display); letter-spacing: .1em; text-transform: uppercase; border: 1px solid rgba(255,255,255,.22); background: transparent; color: var(--td); cursor: pointer; text-decoration: none; }
   .btn.primary { background: var(--team); border-color: var(--team); color: #fff; }
   /* Cheer (2026-12-01): one tap, one per phone per driver, count only */
+  .btn.follow { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
   .btn.cheer { background: var(--plate); border-color: var(--plate); color: #14161b; }
   .btn.cheer.done { background: transparent; border-color: var(--plate); color: var(--plate); cursor: default; }
   .btn.cheer:disabled { opacity: 1; }
@@ -571,12 +572,16 @@ function localCheers() { try { var o = JSON.parse(localStorage.getItem('dv_cheer
 function rememberCheer(pid, at) {
   try { var o = localCheers(); o[pid] = at; var k = Object.keys(o); if (k.length > 500) delete o[k[0]]; localStorage.setItem('dv_cheered2', JSON.stringify(o)); } catch (e) {}
 }
+function followsHere(pid) { try { var s = JSON.parse(localStorage.getItem('dv_follow_drivers') || 'null'); return !!(s && Array.isArray(s.list) && s.list.some(function (d) { return d && d.pid === pid; })); } catch (e) { return false; } }
 function cheerUid() { try { return (JSON.parse(localStorage.getItem('dv_cheer_auth') || 'null') || {}).uid || ''; } catch (e) { return ''; } }
 function cheerActions(pid, name) {
   var own = viewerOwns(codeFromUrl()), first = (name.split(/\s+/)[0] || 'this driver').slice(0, 20);
   CHEER.pid = pid; CHEER.own = own; CHEER.first = first; CHEER.lastAt = Number(localCheers()[pid]) || 0;
   return '<div class="actions">'
     + (own ? '' : '<button class="btn cheer" id="cheerBtn" onclick="cheer()">Cheer for ' + esc(first) + '</button>')
+    // Follow (2026-12-23): opens Driven, which adds this driver to the visitor's Following feed (a visitor
+    // with no card there becomes a fan). The follow list stays on their phone; this page never sees it.
+    + (own ? '' : '<a class="btn follow" id="followBtn" href="/driven/?followd=' + encodeURIComponent(codeFromUrl()) + '">' + (followsHere(pid) ? 'Following ' : 'Follow ') + esc(first) + '</a>')
     + '<button class="btn' + (own ? ' primary' : '') + '" id="shareBtn" onclick="shareLink()">' + (own ? 'Share my page' : 'Share this driver') + '</button>'
     + '<button class="btn fb" onclick="shareFb()">Facebook</button></div>'
     + '<div class="cheers" id="cheerCount" aria-live="polite"></div>';
