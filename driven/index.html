@@ -217,6 +217,15 @@
 
   /* Onboarding overlay (mirrors RaceDay's .wiz-overlay) */
   .wiz-overlay { position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px; }
+  /* Driven pass: full screen, white, big QR so the sign-up table can scan it in the pits (any light). */
+  .rp-host { position:fixed;inset:0;z-index:10001;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 20px calc(24px + env(safe-area-inset-bottom));text-align:center;overflow:auto; }
+  .rp-host .rp-cap { font:800 15px var(--display);letter-spacing:.12em;text-transform:uppercase;color:#1f6fd6; }
+  .rp-host .rp-name { font:800 30px/1.1 var(--display);text-transform:uppercase;margin:6px 0 2px; }
+  .rp-host .rp-num { font:800 italic 22px var(--display);color:#444; }
+  .rp-host canvas { width:min(78vw,340px);height:auto;margin:18px 0 10px;image-rendering:pixelated; }
+  .rp-host .rp-code { font:800 34px var(--display);letter-spacing:.14em; }
+  .rp-host .rp-help { font-size:15px;color:#333;max-width:340px;margin:8px 0 18px;line-height:1.4; }
+  .rp-host .rp-close { background:#111;color:#fff;border:0;border-radius:12px;padding:14px 28px;font:700 17px var(--display);min-width:200px; }
   .wiz-box { background:#fff;border-radius:14px;padding:1.75rem 1.5rem;max-width:440px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 8px 32px rgba(0,0,0,.18); }
   /* Ride switcher — shown only when the account has more than one ride */
   .ride-bar { background: var(--ink-0); display: flex; gap: 8px; padding: 8px 16px 10px; overflow-x: auto; border-bottom: 1px solid var(--line-d); position: sticky; top: 44px; z-index: 19; }
@@ -503,6 +512,7 @@ function icon(name) {
     broadcast: '<circle cx="10" cy="11" r="1.8"/><path d="M6.9 7.9a4.4 4.4 0 0 0 0 6.2M13.1 7.9a4.4 4.4 0 0 1 0 6.2M4.6 5.6a7.6 7.6 0 0 0 0 10.8M15.4 5.6a7.6 7.6 0 0 1 0 10.8"/>',
     refresh: '<path d="M16.3 10a6.3 6.3 0 1 1-1.8-4.4"/><path d="M16.5 2.6v3.6h-3.6"/>',
     camera: '<path d="M2.5 7.2A1.2 1.2 0 0 1 3.7 6h2.1l1.5-2h5.4l1.5 2h2.1a1.2 1.2 0 0 1 1.2 1.2v8.1a1.2 1.2 0 0 1-1.2 1.2H3.7a1.2 1.2 0 0 1-1.2-1.2z"/><circle cx="10" cy="11" r="3"/>',
+    qr: '<rect x="3" y="3" width="5" height="5" rx=".6"/><rect x="12" y="3" width="5" height="5" rx=".6"/><rect x="3" y="12" width="5" height="5" rx=".6"/><path d="M12 12h2v2h-2zM15.5 15.5H17V17h-1.5zM12 16.5h1.5"/>',
     link: '<path d="M8 12l4-4"/><path d="M9.3 14.7l-1.6 1.6a3.4 3.4 0 0 1-4.8-4.8l1.6-1.6"/><path d="M10.7 5.3l1.6-1.6a3.4 3.4 0 0 1 4.8 4.8l-1.6 1.6"/>'
   };
   return '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || '') + '</svg>';
@@ -1955,6 +1965,7 @@ function renderHome() {
         ? '<button class="btn btn-primary" onclick="sharePublicPage(\'home\')">Share my page</button>' + fbBtn('home') + '<a class="btn" href="' + esc(publicPageUrl()) + '" target="_blank" rel="noopener">View</a>'
         : '<button class="btn btn-primary" onclick="publishNow()">' + (P.goLive ? 'Try again' : 'Make my card live') + '</button>')
     + '</div>';
+  h += raceBtnHtml();
   h += '<div class="pub-fail-slot">' + publishFailHtml() + '</div>' + notLiveHtml();
   h += '<div id="liveToday">' + liveHtml() + '</div>';
   h += '<div id="cheersHome">' + cheersHtml() + '</div>';
@@ -1969,6 +1980,44 @@ function renderHome() {
     + dpOtherSection();
   page.innerHTML = h;
   if (CHEERS.pid !== P.profileId) autoCheers();   // another ride or driver on this phone
+}
+
+/* ---------- Driven pass ("My Driven pass") ----------
+   One tap on Home puts the driver's QR full screen on white, with the link code under it, so the
+   sign-up table scans it (RaceDay's "Scan Driven QR") or types the code. The QR is the picture link
+   (shareCardUrl): RaceDay reads the code out of it, and anyone else's phone camera opens the
+   driver's public page. Only for a live card: an unpublished one has nothing a track can pull.
+   The screen is kept awake while it shows (Wake Lock, where the phone allows it). */
+var RACE_PASS = { lock: null };
+function raceBtnHtml() {
+  if (!(P.publishedAt && P.shortCode)) return '';
+  return '<button class="btn btn-go btn-block rp-open" type="button" onclick="openRacePass()" style="margin-top:12px">'
+    + icon('qr') + ' My Driven pass <span style="font-weight:400;opacity:.85">· show it at sign-up</span></button>';
+}
+function openRacePass() {
+  if (!(P.publishedAt && P.shortCode)) return;
+  closeRacePass();
+  var d = P.driver || {}, num = String(d.number || '').trim();
+  var ov = document.createElement('div');
+  ov.id = 'racePass'; ov.className = 'rp-host';
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Driven pass');
+  ov.innerHTML = '<div class="rp-cap">Driven pass</div>'
+    + '<div class="rp-name">' + esc(d.name || 'Driver') + '</div>'
+    + (num ? '<div class="rp-num">#' + esc(num) + '</div>' : '')
+    + '<canvas id="rpQR" width="340" height="340" aria-label="QR code for link code ' + esc(P.shortCode) + '"></canvas>'
+    + '<div class="rp-code">' + esc(P.shortCode) + '</div>'
+    + '<p class="rp-help">Show this at the sign-up table. They scan it, and your card and results link to tonight\'s races. No scanner? Read them the code.</p>'
+    + '<button class="rp-close" type="button" onclick="closeRacePass()">Done</button>';
+  document.body.appendChild(ov);
+  drawQR($id('rpQR'), shareCardUrl());
+  try {
+    if (navigator.wakeLock && navigator.wakeLock.request) navigator.wakeLock.request('screen').then(function (l) { RACE_PASS.lock = l; }).catch(function () {});
+  } catch (e) {}
+  if (typeof sendUsage === 'function') try { sendUsage('driven-race-pass', { features: usageFeatures() + ',pass:open' }); } catch (e) {}
+}
+function closeRacePass() {
+  var ov = $id('racePass'); if (ov) ov.remove();
+  if (RACE_PASS.lock) { try { RACE_PASS.lock.release(); } catch (e) {} RACE_PASS.lock = null; }
 }
 
 function feedRow(r) {
@@ -3226,7 +3275,7 @@ function alertsRowHtml(onHome) {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-19.v38';
+const APP_VERSION = '2026-12-23.v39';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
