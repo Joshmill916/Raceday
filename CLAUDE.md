@@ -240,6 +240,16 @@ profile that follows them across every RaceDay track they race at.
   profiles_short/<find> is that driver (never hometown/age/photo). Rules: write false; read only as an orderByChild k|l query
   with limitToFirst <= 10. Driven's box takes a name or code (`dfolSearch`). **Deploy database+functions BEFORE the app**
   (card rules refuse an unknown `find` key).
+- **Follow alerts + follower count** (2026-12-23, phases 2 + 3; Josh: alerts on by default, count only for the driver): following
+  also writes `driverFollow/<pid>/<fid>` = {at, e?, k?, a?} (fid = `dfolFid()`, random, `dv_fid`; e/k/a = push subscription only while
+  alerts are on and the driver isn't muted in Manage; `dfolRegister`/`dfolSync`/`dfolToggleMute`; following asks for notifications once).
+  Server (`functions/lib/driverFollow.js`): `driverRacePush` (liveDriven write for today, roster-verified, once a night, none 10 PM-8 AM ET),
+  `driverResultPush` + `driverResultSweep` (new results row for a night in the last 3 days → pending, settles 3 min so all classes go in one
+  alert, held overnight, once per track night; state `driverAlertState/<pid>`, server only), `driverFollowCount` writes
+  `followerCount/<key>` = {n} where key = `followKey/<pid>` (create-only, made by the phone that publishes, `followKeyMake`; stored as
+  `P.followKey`, never on the card). Driven Home shows it (`followersHtml`, "Only you can see this number"). A restored/other phone
+  can't read the count (`P.followKeyTaken`). **Deploy database+functions BEFORE the app.** Guards: `functions/lib/driverFollow.test.js` +
+  `tests/test-driven-follow-drivers.js`
 - **Driver pages easier to reach** (2026-12-23): short address `victoryraceday.com/d/CODE` (root `404.html` forwards a link code
   to `/d/?CODE`, anything else is a not-found page with a code box); Driven Home shows "Your page" with Copy (`pageAddrHtml`) and
   links to the guides and Find a driver; `/drivers/#find` has a Find a driver box. Guard: `tests/test-driven-follow.js`

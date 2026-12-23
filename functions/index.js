@@ -491,3 +491,31 @@ exports.driverDirSync = onValueWritten({ ref: '/profiles/{pid}/card', region: 'u
   const out = await driverDir.onCardWrite({ db: admin.database(), pid: event.params.pid, now: Date.now() });
   if (out === 'listed') logger.info('driver listed for name search');
 });
+
+// Follow drivers, phases 2 + 3 (2026-12-23). See lib/driverFollow.js: "racing tonight" and "results are in"
+// alerts to phones that follow a driver, and the follower count only the driver's own phone can read.
+const driverFollow = require('./lib/driverFollow');
+exports.driverFollowCount = onValueWritten({ ref: '/driverFollow/{pid}/{fid}', region: 'us-central1', maxInstances: 5 }, async (event) => {
+  try { await driverFollow.recount({ db: admin.database(), pid: event.params.pid, now: Date.now() }); } catch (err) { logger.error('driverFollowCount failed', err); }
+});
+exports.driverFollowKey = onValueWritten({ ref: '/followKey/{pid}', region: 'us-central1', maxInstances: 3 }, async (event) => {
+  try { await driverFollow.recount({ db: admin.database(), pid: event.params.pid, now: Date.now() }); } catch (err) { logger.error('driverFollowKey failed', err); }
+});
+exports.driverRacePush = onValueWritten({ ref: '/liveDriven/{pid}/{room}', region: 'us-central1', secrets: [VAPID_PRIVATE], maxInstances: 10 }, async (event) => {
+  try {
+    const r = await driverFollow.onLive({ db: admin.database(), send: pushSender(), pid: event.params.pid, room: event.params.room, after: event.data.after.val(), now: Date.now() });
+    if (r === 'sent') logger.info('racing-tonight alert sent');
+  } catch (err) { logger.error('driverRacePush failed', err); }
+});
+exports.driverResultPush = onValueWritten({ ref: '/results/{trackId}/{date}/{cls}/{row}', region: 'us-central1', maxInstances: 10 }, async (event) => {
+  const after = event.data.after.val();
+  try {
+    await driverFollow.onResult({ db: admin.database(), pid: after && after.profileId, trackId: event.params.trackId, date: event.params.date,
+      before: event.data.before.val(), after, now: Date.now() });
+  } catch (err) { logger.error('driverResultPush failed', err); }
+});
+exports.driverResultSweep = onSchedule({ schedule: 'every 5 minutes', secrets: [VAPID_PRIVATE] }, async () => {
+  const out = await driverFollow.sweep({ db: admin.database(), send: pushSender(), now: Date.now() });
+  const n = Object.keys(out).length;
+  if (n) logger.info('driverResultSweep: ' + n + ' drivers checked');
+});

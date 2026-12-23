@@ -160,6 +160,32 @@
       ".write": false,
       ".indexOn": ["k", "l"]
     },
+    "driverFollow": {
+      "$pid": {
+        ".read": false,
+        ".write": "!newData.exists() && !root.child('profiles').child($pid).child('card').exists()",
+        "$fid": {
+          ".write": "$pid.matches(/^prof_[a-z0-9]{4,40}$/) && $fid.matches(/^[a-z0-9]{16,40}$/) && (!newData.exists() || root.child('profiles').child($pid).child('card').exists())",
+          ".validate": "newData.hasChildren(['at']) && newData.child('at').val() === now && (!newData.hasChild('e') || newData.hasChildren(['e', 'k', 'a']))",
+          "e": { ".validate": "newData.isString() && newData.val().matches(/^https:\\/\\//) && newData.val().length <= 800" },
+          "k": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "a": { ".validate": "newData.isString() && newData.val().length <= 100" },
+          "at": { ".validate": "newData.isNumber()" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "followKey": {
+      "$pid": {
+        ".read": false,
+        ".write": "!data.exists() && newData.exists() && $pid.matches(/^prof_[a-z0-9]{4,40}$/) && root.child('profiles').child($pid).child('card').exists()",
+        ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{24,40}$/)"
+      }
+    },
+    "followerCount": {
+      "$key": { ".read": "$key.matches(/^[a-z0-9]{24,40}$/)", ".write": false }
+    },
+    "driverAlertState": { ".read": false, ".write": false, ".indexOn": ["p"] },
     "trackSubmit": {
       "$id": {
         ".read": false,
