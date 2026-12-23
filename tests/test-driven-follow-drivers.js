@@ -16,14 +16,20 @@ const check = (name, ok, extra) => { if (ok) { pass++; console.log('  ✅ ' + na
 const today = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
 const recent = (() => { const d = new Date(Date.now() - 3 * 86400000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
 const DB = {
-  profiles_short: { SMOTATER: 'prof_smotater01', DUSTYDAV: 'prof_dustydav01', MINECODE: 'prof_mine000001' },
+  profiles_short: { SMOTATER: 'prof_smotater01', DUSTYDAV: 'prof_dustydav01', DANA0001: 'prof_dana000001', MINECODE: 'prof_mine000001' },
   profiles: {
     prof_smotater01: { card: { name: 'Smo Tater', num: '7', photo: 'p1', sponsors: 'Acme', updatedAt: 1 } },
-    prof_dustydav01: { card: { name: 'Dusty Davis', num: '12', photo: 'd1', sponsors: '', updatedAt: 1 } }
+    prof_dustydav01: { card: { name: 'Dusty Davis', num: '12', photo: 'd1', sponsors: '', updatedAt: 1 } },
+    prof_dana000001: { card: { name: 'Dana Dustin', num: '9', photo: '', sponsors: '', updatedAt: 1 } }
   },
   liveDriven: { prof_smotater01: { SPEEDWAYX7Q: { trackName: 'Victory Speedway', date: today, me: 5, at: Date.now(), next: 'Heat 2', classes: '[]' } } },
   tracks: { SPEEDWAYX7Q: { roster: JSON.stringify([{ id: 5, profileId: 'prof_smotater01' }]) } },
   profileTracks: { prof_dustydav01: { track_vic12345: { trackName: 'Victory Speedway' } } },
+  driverDir: {
+    prof_dustydav01: { n: 'Dusty Davis', num: '12', code: 'DUSTYDAV', tr: 'Victory Speedway', k: 'dusty davis', l: 'davis', at: 1 },
+    prof_smotater01: { n: 'Smo Tater', num: '7', code: 'SMOTATER', tr: '', k: 'smo tater', l: 'tater', at: 1 },
+    prof_dana000001: { n: 'Dana Dustin', num: '9', code: 'DANA0001', tr: '', k: 'dana dustin', l: 'dustin', at: 1 }
+  },
   results: { track_vic12345: { [recent]: { 'Junior 2': { k1: { profileId: 'prof_dustydav01', name: 'Dusty Davis', num: '12', position: 2 }, k2: { profileId: 'prof_other', name: 'X', num: '1', position: 1 } } } } }
 };
 
@@ -34,7 +40,13 @@ async function stub(page) {
     window.firebase = { database: Object.assign(() => ({ ref: p => ({
       once: async () => ({ val: () => { const v = get(p); return v === undefined ? null : JSON.parse(JSON.stringify(v)); } }),
       set: async () => { window.__writes.push(['set', p]); }, remove: async () => { window.__writes.push(['remove', p]); },
-      on: () => {}, off: () => {}
+      on: () => {}, off: () => {},
+      orderByChild: f => ({ startAt: a => ({ endAt: () => ({ limitToFirst: n => ({ once: async () => {
+        window.__queries = (window.__queries || []).concat([[p, f, n]]);
+        const all = get(p) || {}, out = {};
+        Object.keys(all).filter(k => String(all[k][f] || '').indexOf(a) === 0).slice(0, n).forEach(k => { out[k] = all[k]; });
+        return { val: () => JSON.parse(JSON.stringify(out)) };
+      } }) }) }) })
     }) }), { ServerValue: { TIMESTAMP: 0 } }) };
     window.ensureFirebase = () => Promise.resolve();
     window.goLiveNow = () => {}; window.publishNow = () => {};
@@ -93,6 +105,35 @@ async function stub(page) {
   check('racing today needs the track\'s lineup to confirm it', !/Racing today/i.test(await page.evaluate(() => $id('followFeed').innerText)));
   await page.evaluate(() => { DFEED.manage = true; dfolRerender(); unfollowDriver('prof_dustydav01'); });
   check('Unfollow removes the driver and their items', await page.evaluate(() => dfolState().list.length === 1 && !DFEED.items.some(i => i.pid === 'prof_dustydav01')));
+
+  console.log('\n=== Find a driver by name ===');
+  await page.evaluate(() => { DFEED.results = null; return dfolSearch('dus'); });
+  let names = await page.evaluate(() => (DFEED.results || []).map(r => r.n).join(','));
+  check('a first-name search finds the driver (and last names that start the same)', names === 'Dana Dustin,Dusty Davis', names);
+  check('results show name, number and tracks, with Follow', await page.evaluate(() => /Dusty Davis #12/.test($id('followFeed').innerText) && /Victory Speedway/.test($id('followFeed').innerText) && !!document.querySelector('#followFeed .fd-res button.btn-go')));
+  check('every search is a capped query (never the whole list)', await page.evaluate(() => window.__queries.every(q => q[0] === 'driverDir' && (q[1] === 'k' || q[1] === 'l') && q[2] <= 10)));
+  await page.evaluate(() => dfolSearch('Davis'));
+  check('a last-name search finds the driver', await page.evaluate(() => (DFEED.results || []).map(r => r.n).join(',') === 'Dusty Davis'));
+  await page.evaluate(() => dfolSearch('dusty davis'));
+  check('a full name matches only that driver', await page.evaluate(() => (DFEED.results || []).map(r => r.n).join(',') === 'Dusty Davis'));
+  await page.evaluate(() => dfolSearch('zq'));
+  check('fewer than 3 letters asks for more', /at least 3 letters/.test(await page.evaluate(() => $id('followFeed').innerText)));
+  await page.evaluate(() => dfolSearch('nobody here'));
+  check('no match says some drivers (most under 18) are code-only', /most under 18/.test(await page.evaluate(() => $id('followFeed').innerText)));
+  await page.evaluate(() => dfolSearch('dana')); await page.evaluate(() => followDriverCode('DANA0001')); await page.waitForTimeout(200);
+  check('Follow from a search result', await page.evaluate(() => dfolFollowing('prof_dana000001')));
+
+  console.log('\n=== Findable by age ===');
+  check('on for adults and for cards with no age, off under 18, the driver\'s choice wins', await page.evaluate(() =>
+    driverFindable({ age: 30 }) && driverFindable({}) && !driverFindable({ age: 15 }) && !driverFindable({ age: 30, findMe: false }) && driverFindable({ age: 15, findMe: true })));
+  check('the card carries the link code only when findable', await page.evaluate(() => { P.shortCode = 'KADEN123'; P.driver.age = 30; delete P.driver.findMe; const a = cardPayload().find;
+    P.driver.age = 15; const b = cardPayload().find; return a === 'KADEN123' && b === ''; }));
+  check('Settings switch starts off for a 15-year-old', await page.evaluate(() => { nav('settings'); return !!$id('stFindMe') && !$id('stFindMe').checked; }));
+  check('turning it on is remembered', await page.evaluate(() => { $id('stFindMe').checked = true; saveProfileFields(); return P.driver.findMe === true && cardPayload().find === 'KADEN123'; }));
+  const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'database.rules.json'), 'utf8')).rules;
+  check('rules: the search list is server-only and readable only as a small query', rules.driverDir['.write'] === false && /limitToFirst <= 10/.test(rules.driverDir['.read']) && /orderByChild == 'k'/.test(rules.driverDir['.read']));
+  check('rules: the card\'s find field is a link code or blank', /\^\(\[A-Z0-9\]\{6,16\}\)\?\$/.test(rules.profiles.$id.card.find['.validate']));
+  await page.evaluate(() => nav('home'));
 
   console.log('\n=== Fan mode ===');
   const fan = await ctx.newPage();

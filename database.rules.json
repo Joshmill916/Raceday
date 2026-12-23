@@ -96,6 +96,7 @@
           "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
           "num": { ".validate": "newData.isString() && newData.val().length <= 8" },
           "age": { ".validate": "newData.isString() && newData.val().length <= 8" },
+          "find": { ".validate": "newData.isString() && newData.val().matches(/^([A-Z0-9]{6,16})?$/)" },
           "hometown": { ".validate": "newData.isString() && newData.val().length <= 60" },
           "sponsors": { ".validate": "newData.isString() && newData.val().length <= 500" },
           "teamColor": { ".validate": "newData.isString() && newData.val().length <= 7" },
@@ -154,6 +155,11 @@
     },
     "pushState": { ".read": false, ".write": false },
     "trackDir": { ".read": true, ".write": false },
+    "driverDir": {
+      ".read": "(query.orderByChild == 'k' || query.orderByChild == 'l') && query.limitToFirst <= 10",
+      ".write": false,
+      ".indexOn": ["k", "l"]
+    },
     "trackSubmit": {
       "$id": {
         ".read": false,

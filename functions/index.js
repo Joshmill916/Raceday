@@ -482,3 +482,12 @@ exports.trackDirSweep = onSchedule({ schedule: 'every 6 hours', secrets: [VAPID_
 });
 // A track's license code changed (official map listing): same handler, so the website shows or goes.
 exports.trackLicPush = onValueWritten({ ref: '/trackLic/{room}', region: 'us-central1', secrets: [VAPID_PRIVATE, LIC_SALT], maxInstances: 3 }, onTrackChange);
+
+// driverDirSync — Find a driver by name (2026-12-23). See lib/driverDir.js: a card's `find` field (its link
+// code when the driver can be found: on for 18+, off for under 18 by default, set in Driven) keeps
+// driverDir/<profileId> = {n, num, code, tr, k, l, at}; a card that can't be found, or is deleted, leaves it.
+const driverDir = require('./lib/driverDir');
+exports.driverDirSync = onValueWritten({ ref: '/profiles/{pid}/card', region: 'us-central1', maxInstances: 5 }, async (event) => {
+  const out = await driverDir.onCardWrite({ db: admin.database(), pid: event.params.pid, now: Date.now() });
+  if (out === 'listed') logger.info('driver listed for name search');
+});

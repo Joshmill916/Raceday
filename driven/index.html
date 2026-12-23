@@ -222,6 +222,7 @@ try{if(typeof sw.getRegistration==='function')sw.getRegistration().then(function
   .fd-sub { font-size:13px; opacity:.75; margin-bottom:6px; }
   .fd-new { position:absolute; right:0; top:10px; font-size:11px; font-weight:800; background:var(--accent); color:#fff; border-radius:8px; padding:2px 6px; }
   .fd-find { display:flex; gap:8px; }
+  .fd-res { margin-top:8px; }
   .fd-find .find-q { flex:1; min-width:0; margin:0; }
   .fd-msg { margin:6px 0 0; font-weight:600; }
   .fd-more { margin-top:10px; }
@@ -1164,6 +1165,13 @@ function refreshEntitlement() {
     return main.entitlement;
   });
 }
+// Find a driver by name (2026-12-23, Josh: on for 18 and over, off for under 18). The driver's own
+// choice wins (d.findMe); otherwise by age, and a card with no age counts as an adult.
+function driverFindable(d) {
+  if (!d) return false;
+  if (typeof d.findMe === 'boolean') return d.findMe;
+  return !(typeof d.age === 'number' && d.age < 18);
+}
 // What tracks receive. Deliberately lean: no email, no bio, no results.
 function cardPayload() {
   if (!P || !P.driver) return null;
@@ -1173,6 +1181,8 @@ function cardPayload() {
     num: d.number || '',
     age: d.age != null && d.showAge !== false ? String(d.age) : '',
     hometown: d.showHome !== false ? (d.hometown || '') : '',
+    // Find a driver by name: the link code when this driver can be found, '' when not (driverFindable).
+    find: driverFindable(d) && /^[A-Z0-9]{6,16}$/.test(P.shortCode || '') ? P.shortCode : '',
     sponsors: P.sponsors.map(function (s) { return s.name; }).join(' · '),
     teamColor: /^#[0-9a-fA-F]{6}$/.test(d.teamColor || '') ? d.teamColor : '',
     // Pro accent colors (primary stays teamColor). Free cards send '' so a lapsed Pro
@@ -2613,6 +2623,8 @@ function renderSettings() {
     + '<label style="display:flex;gap:10px;align-items:center;margin:6px 0;text-transform:none;letter-spacing:0"><input type="checkbox" id="stShowHome"' + (d.showHome !== false ? ' checked' : '') + ' style="width:22px;height:22px;flex:none">Show my hometown</label>'
     + '<label style="display:flex;gap:10px;align-items:center;margin:6px 0;text-transform:none;letter-spacing:0"><input type="checkbox" id="stShowAge"' + (d.showAge !== false ? ' checked' : '') + ' style="width:22px;height:22px;flex:none">Show my age</label>'
     + '<p class="sub" style="margin:4px 0 0">Turning one off takes it off your public page and off the card tracks see. Under 18? You may want both off.</p>'
+    + '<label style="display:flex;gap:10px;align-items:center;margin:12px 0 6px;text-transform:none;letter-spacing:0"><input type="checkbox" id="stFindMe"' + (driverFindable(d) ? ' checked' : '') + ' style="width:22px;height:22px;flex:none">Let people find me by name</label>'
+    + '<p class="sub" style="margin:4px 0 0">Fans can search your name in Driven to follow you. They see only your name, number and tracks. Starts off for drivers under 18.</p>'
     + '<label>Bio (max 600 characters)</label><textarea id="stBio" maxlength="600">' + esc(d.bio) + '</textarea>'
     + '<label>Career highlights (max 280 characters)</label><textarea id="stHighlights" maxlength="280" placeholder="2025 track champion, 3x feature winner...">' + esc(d.highlights || '') + '</textarea>'
     + '<label>Sponsors (comma-separated)</label><input type="text" id="stSponsors" maxlength="400" value="' + esc(P.sponsors.map(function (s) { return s.name; }).join(', ')) + '" placeholder="Smith Auto, Apex Racing">'
@@ -2687,6 +2699,12 @@ function saveProfileFields() {
   P.driver.age = ageVal ? parseInt(ageVal, 10) : null;
   P.driver.showHome = !!$id('stShowHome').checked;
   P.driver.showAge = !!$id('stShowAge').checked;
+  if ($id('stFindMe')) {
+    var fm = !!$id('stFindMe').checked;
+    // Only remember a choice that differs from the age default, so a birthday past 18 still flips it.
+    var dflt = !(typeof P.driver.age === 'number' && P.driver.age < 18);
+    if (fm === dflt && typeof P.driver.findMe !== 'boolean') { /* default stays */ } else P.driver.findMe = fm;
+  }
   P.driver.bio = ($id('stBio').value || '').trim();
   P.driver.highlights = ($id('stHighlights').value || '').trim();
   if ($id('stKart')) P.driver.kart = ($id('stKart').value || '').trim().slice(0, 60);
@@ -2733,7 +2751,7 @@ function saveProfileFields() {
   if (multiRide()) {
     rideList().forEach(function (p) {
       if (p === P) return;
-      p.driver.name = P.driver.name; p.driver.email = P.driver.email; p.driver.hometown = P.driver.hometown; p.driver.age = P.driver.age; p.driver.showHome = P.driver.showHome; p.driver.showAge = P.driver.showAge;
+      p.driver.name = P.driver.name; p.driver.email = P.driver.email; p.driver.hometown = P.driver.hometown; p.driver.age = P.driver.age; p.driver.showHome = P.driver.showHome; p.driver.showAge = P.driver.showAge; p.driver.findMe = P.driver.findMe;
     });
     saveAcct();
     republishSiblings().catch(function () {});
@@ -3226,6 +3244,7 @@ function followDriverCode(raw, quiet) {
   }).then(function (ok) {
     DFEED.busy = false;
     if (ok) loadDriverFeed(true); else dfolRerender();
+    if (ok && DFEED.results) dfolRerender();
     return ok;
   });
 }
@@ -3345,11 +3364,55 @@ function dfolItemHtml(it) {
   return '<div class="fd-item">' + (isNew ? '<span class="fd-new">NEW</span>' : '') + body + '</div>';
 }
 function dfolFindHtml() {
-  return '<div class="fd-find"><input class="find-q" id="dfolCode" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="Driver\'s link code" aria-label="Driver\'s link code" maxlength="80"'
-    + ' onkeydown="if(event.key===\'Enter\')followDriverCode(this.value)">'
-    + '<button class="btn btn-go" type="button" onclick="followDriverCode($id(\'dfolCode\').value)"' + (DFEED.busy ? ' disabled' : '') + '>' + (DFEED.busy ? 'Finding…' : 'Follow') + '</button></div>'
+  var res = DFEED.results;
+  return '<div class="fd-find"><input class="find-q" id="dfolCode" type="text" inputmode="text" autocomplete="off" placeholder="Name or link code" aria-label="Driver\'s name or link code" maxlength="80"'
+    + ' onkeydown="if(event.key===\'Enter\')dfolSearch(this.value)">'
+    + '<button class="btn btn-go" type="button" onclick="dfolSearch($id(\'dfolCode\').value)"' + (DFEED.busy ? ' disabled' : '') + '>' + (DFEED.busy ? 'Finding…' : 'Find') + '</button></div>'
     + (DFEED.msg ? '<p class="sub fd-msg">' + esc(DFEED.msg) + '</p>' : '')
-    + '<p class="sub" style="margin:4px 0 0">The link code is on the driver\'s Driven card and their page. On a driver\'s page, tap <b>Follow</b>.</p>';
+    + (res && res.length ? '<div class="fd-res">' + res.map(function (r) {
+        var on = dfolFollowing(r.pid);
+        return '<div class="track-row"><div class="tn"><b>' + esc(r.n) + (r.num ? ' #' + esc(r.num) : '') + '</b>' + (r.tr ? '<span>' + esc(r.tr) + '</span>' : '') + '</div>'
+          + (on ? '<span class="sub">Following</span>' : '<button class="btn btn-sm btn-go" type="button" onclick="followDriverCode(\'' + esc(r.code) + '\')">Follow</button>') + '</div>';
+      }).join('') + '</div>' : '')
+    + '<p class="sub" style="margin:4px 0 0">Search a name (first or last), or type the link code from the driver\'s card. On a driver\'s page, tap <b>Follow</b>.</p>';
+}
+// Name search (driverDir, filled by the server from cards whose driver can be found): first-name and
+// last-name prefix queries, 10 each at most (the rules allow nothing bigger). A link code goes straight in.
+function dfolDirQuery(field, q) {
+  return firebase.database().ref('driverDir').orderByChild(field).startAt(q).endAt(q + '\uf8ff').limitToFirst(10).once('value')
+    .then(function (snap) { return snap.val() || {}; });
+}
+function dfolNorm(s) { return String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+function dfolSearch(raw) {
+  var v = String(raw || '').trim();
+  DFEED.results = null;
+  // A link code: one word of letters and numbers (or a page link). Codes almost always have a digit; names don't.
+  var code = /\s/.test(v) && !/\/d\//.test(v) ? '' : dfolCode(v);
+  if (code && (/\d/.test(code) || /\/d\//.test(v))) return followDriverCode(v);   // codes almost always have a digit; names don't
+  var q = dfolNorm(v);
+  if (q.length < 3) { DFEED.msg = code ? '' : 'Type at least 3 letters of a name, or a link code.'; if (code) return followDriverCode(v); dfolRerender(); return Promise.resolve(false); }
+  if (DFEED.busy) return Promise.resolve(false);
+  DFEED.busy = true; DFEED.msg = ''; dfolRerender();
+  var mine = dfolMine();
+  return ensureFirebase().then(function () {
+    return Promise.all([dfolDirQuery('k', q), dfolDirQuery('l', q.split(' ').pop())]);
+  }).then(function (r) {
+    var seen = {}, out = [];
+    [r[0], r[1]].forEach(function (m) {
+      Object.keys(m).forEach(function (pid) {
+        var e = m[pid];
+        if (seen[pid] || mine[pid] || !e || typeof e.n !== 'string' || !/^[A-Z0-9]{6,16}$/.test(e.code || '')) return;
+        if (q.indexOf(' ') > 0 && String(e.k || '').indexOf(q) !== 0) return;   // "dusty davis" must match the whole name
+        seen[pid] = 1;
+        out.push({ pid: pid, n: e.n.slice(0, 40), num: typeof e.num === 'string' ? e.num.slice(0, 8) : '', code: e.code, tr: typeof e.tr === 'string' ? e.tr.slice(0, 120) : '' });
+      });
+    });
+    out.sort(function (a, b) { return a.n.localeCompare(b.n); });
+    DFEED.results = out.slice(0, 10);
+    if (!out.length) DFEED.msg = code ? '' : 'No driver by that name. Some drivers, and most under 18, can only be found by their link code.';
+    if (!out.length && code) return followDriverCode(v);
+  }).catch(function () { DFEED.msg = 'Couldn\'t search right now. Check your connection.'; })
+    .then(function () { DFEED.busy = false; dfolRerender(); });
 }
 function followFeedHtml() {
   var s = dfolState(), n = s.list.length;
@@ -3939,7 +4002,7 @@ function alertsRowHtml(onHome) {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-23.v48';
+const APP_VERSION = '2026-12-23.v49';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
