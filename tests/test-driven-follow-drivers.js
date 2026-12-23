@@ -50,6 +50,9 @@ async function stub(page) {
       } }) }) }) })
     }) }), { ServerValue: { TIMESTAMP: 0 } }) };
     window.ensureFirebase = () => Promise.resolve();
+    // The same phone everywhere (CI's Chromium and a Mac's differ): push supported, notifications blocked.
+    if (!window.PushManager) window.PushManager = function () {};
+    if (window.Notification) { Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' }); Notification.requestPermission = () => Promise.resolve('denied'); }
     window.goLiveNow = () => {}; window.publishNow = () => {};
   }, DB);
 }
@@ -141,7 +144,9 @@ async function stub(page) {
   await page.evaluate(() => nav('home'));
 
   console.log('\n=== Follow alerts ===');
-  check('the feed offers alerts when they\'re off', await page.evaluate(() => { DFEED.manage = false; dfolRerender(); const t = $id('followFeed').innerText; return Notification.permission === 'denied' ? /Notifications are blocked/.test(t) : /Turn on alerts/.test(t) && /when they race/.test(t); }));
+  check('a phone with notifications blocked is told how to fix it', await page.evaluate(() => { DFEED.manage = false; dfolRerender(); return /Notifications are blocked/.test($id('followFeed').innerText) && /phone's settings/.test($id('followFeed').innerText); }));
+  check('a phone that hasn\'t been asked gets a Turn on alerts button', await page.evaluate(() => { Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'default' });
+    const t = followFeedHtml(); Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' }); return /Turn on alerts/.test(t) && /when they race/.test(t); }));
   await page.evaluate(() => {
     window.__fakeSub = { endpoint: 'https://push.example/abc', toJSON: () => ({ endpoint: 'https://push.example/abc', keys: { p256dh: 'pk', auth: 'au' } }) };
     window.followPushSub = () => Promise.resolve(window.__fakeSub);
