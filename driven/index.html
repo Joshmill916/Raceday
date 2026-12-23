@@ -3536,15 +3536,26 @@ function findTrackRows() {
     if (st && r.state !== st) return false;
     return !q || trackNorm(r.name).indexOf(q) >= 0 || trackNorm(r.town).indexOf(q) >= 0;
   });
-  var spot = nearSpot();
+  var spot = nearSpot(), home = homeState();
   rows.forEach(function (r) { r.mi = spot && isFinite(r.lat) ? milesBetween(spot, r) : null; });
   if (spot && FOLLOW.within) rows = rows.filter(function (r) { return r.mi != null && r.mi <= FOLLOW.within; });
   rows.sort(function (a, b) {
     if (spot && (a.mi != null || b.mi != null)) { if (a.mi == null) return 1; if (b.mi == null) return -1; return a.mi - b.mi; }
     if (!!a.id !== !!b.id) return a.id ? -1 : 1;
+    if (home && (a.state === home) !== (b.state === home)) return a.state === home ? -1 : 1;
     return a.name.localeCompare(b.name);
   });
   return rows;
+}
+// The driver's home state from their hometown ("Ashley, IN" or "Ashley, Indiana"): without Near me, the
+// list starts with tracks there (RaceDay tracks still first). Read on this phone only, never sent.
+var US_STATES = { AL:'alabama',AK:'alaska',AZ:'arizona',AR:'arkansas',CA:'california',CO:'colorado',CT:'connecticut',DE:'delaware',DC:'district of columbia',FL:'florida',GA:'georgia',HI:'hawaii',ID:'idaho',IL:'illinois',IN:'indiana',IA:'iowa',KS:'kansas',KY:'kentucky',LA:'louisiana',ME:'maine',MD:'maryland',MA:'massachusetts',MI:'michigan',MN:'minnesota',MS:'mississippi',MO:'missouri',MT:'montana',NE:'nebraska',NV:'nevada',NH:'new hampshire',NJ:'new jersey',NM:'new mexico',NY:'new york',NC:'north carolina',ND:'north dakota',OH:'ohio',OK:'oklahoma',OR:'oregon',PA:'pennsylvania',RI:'rhode island',SC:'south carolina',SD:'south dakota',TN:'tennessee',TX:'texas',UT:'utah',VT:'vermont',VA:'virginia',WA:'washington',WV:'west virginia',WI:'wisconsin',WY:'wyoming' };
+function homeState() {
+  var h = String((P && P.driver && P.driver.hometown) || '').trim(), m = h.match(/(?:,|\s)\s*([A-Za-z]{2})\.?$/);
+  if (m && US_STATES[m[1].toUpperCase()]) return m[1].toUpperCase();
+  var low = h.toLowerCase();
+  for (var k in US_STATES) if (low.length > US_STATES[k].length && low.slice(-US_STATES[k].length) === US_STATES[k]) return k;
+  return '';
 }
 function findKindOk(r, c) {
   var rental = (r.cats || []).indexOf('rental') >= 0;
@@ -3596,7 +3607,7 @@ function findTracksHtml(st) {
   var stOpts = '<option value="">All states</option>' + Object.keys(states).sort().map(function (k) { return '<option value="' + k + '"' + (FOLLOW.st === k ? ' selected' : '') + '>' + k + '</option>'; }).join('');
   var wOpts = [[0, 'Any distance'], [25, 'Within 25 mi'], [50, 'Within 50 mi'], [100, 'Within 100 mi'], [250, 'Within 250 mi']].map(function (o) { return '<option value="' + o[0] + '"' + ((FOLLOW.within || 0) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
   return '<div class="find-top"><button class="btn btn-sm" type="button" onclick="findNearMe()">' + (spot ? 'Update my spot' : 'Near me') + '</button>'
-    + '<span class="find-note">' + esc(FOLLOW.nearMsg || (spot ? 'Closest first' : 'RaceDay tracks first')) + '</span></div>'
+    + '<span class="find-note">' + esc(FOLLOW.nearMsg || (spot ? 'Closest first' : homeState() ? 'RaceDay tracks, then ' + homeState() + ' first' : 'RaceDay tracks first')) + '</span></div>'
     + '<input class="find-q" type="search" placeholder="Search a track or town" aria-label="Search a track or town" autocomplete="off" value="' + esc(FOLLOW.q || '') + '" oninput="findSearch(this.value)">'
     + '<div class="find-lbl">Type <span>(pick more than one)</span></div>'
     + '<div class="find-chips">' + chip('all', 'All') + chip('oval', 'Ovals') + chip('road', 'Road courses') + chip('kart', 'Kart tracks') + chip('rental', 'Rental karts') + '</div>'
@@ -3662,7 +3673,7 @@ function alertsRowHtml(onHome) {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-23.v46';
+const APP_VERSION = '2026-12-23.v47';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).

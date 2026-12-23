@@ -108,6 +108,12 @@ const check = (name, ok, extra) => {
   await page.evaluate(() => { findCat('kart'); findState('IN'); });
   check('State filter: kart tracks in Indiana only, Wide Open Acres among them', await page.evaluate(() => { const rows = findTrackRows(); return rows.length > 0 && rows.every(r => r.state === 'IN' && r.karts) && rows.some(r => /Wide Open Acres/.test(r.name)); }));
   check('Clear filters shows when filtered and resets', await page.evaluate(() => { const b = document.querySelector('#tracksSec .find-clear'); if (!b) return false; b.click(); return !FOLLOW.cats.length && !FOLLOW.st && !document.querySelector('#tracksSec .find-clear'); }));
+  check('home state read from the hometown', await page.evaluate(() => { const keep = P.driver.hometown, out = [];
+    for (const h of ['Ashley, IN', 'Fort Wayne, Indiana', 'Lima OH', 'Columbus', '']) { P.driver.hometown = h; out.push(homeState()); }
+    P.driver.hometown = keep; return out.join(',') === 'IN,IN,OH,,'; }));
+  check('without Near me, tracks in the home state come right after RaceDay tracks', await page.evaluate(() => { const keep = P.driver.hometown; P.driver.hometown = 'Lima, OH';
+    const rows = findTrackRows(); P.driver.hometown = keep; const firstOther = rows.findIndex(r => !r.id); return firstOther >= 0 && rows[firstOther].state === 'OH' && rows.slice(firstOther).findIndex(r => r.state !== 'OH') > 5; }));
+  check('junk entries are gone (pieces of tracks, proving grounds)', !mapList.some(t => ['H', 'Mechanics Row', '110 cc Track', 'Tortuous Roads', 'Thunderbolt'].includes(t.name)) && mapList.some(t => t.name === 'New Jersey Motorsports Park'));
   check('tapping a track name opens it on the track map', await page.evaluate((id) => [...document.querySelectorAll('#tracksSec .track-row')].some(r => /Wide Open Acres/.test(r.textContent) && r.querySelector('a.tmap[href="/map/?t=' + id + '"]')), WOA.id));
   check('Find a track is marked in development and links to Add a track', await page.evaluate(() => /In development/.test($id('tracksSec').textContent) && !!document.querySelector('#tracksSec a[href="/map/#add"]')));
   await page.evaluate(() => findCat('all'));

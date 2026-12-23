@@ -361,6 +361,13 @@ extra_meta = {}
 if EXTRA:
     ex = json.load(open(EXTRA))
     extra_meta['to_check'] = ex.get('to_check', [])
+    # hand review (tracks-extra.json): "drop" = "ST|Name" pieces of a track, test/proving grounds, off-road,
+    # rides and duplicates the filters miss; "rename" = "ST|Name" -> the name racers know it by.
+    drop = set(ex.get('drop', [])); ren = ex.get('rename', {})
+    tracks = [r for r in tracks if r['state'] + '|' + r['name'] not in drop]
+    for r in tracks:
+        k = r['state'] + '|' + r['name']
+        if k in ren: r['name'] = ren[k]
     for e in ex['tracks']:
         words = lambda n: {w for w in re.findall(r"[a-z0-9]+", n.lower()) if w not in GENERIC}
         near = [r for r in tracks if r['state'] == e['state'] and (m((r['lat'], r['lng']), (e['lat'], e['lng'])) < 250
