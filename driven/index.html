@@ -3287,8 +3287,9 @@ function pushSync() {
    Drivers follow RaceDay tracks; a race note the track posts (rainout, schedule change, "heats in 10")
    comes to the phone as an alert, even locked. trackDir/<dirId> = {name, at} is the list (the server
    keeps it, functions/lib/trackPush.js); following saves this phone's Web Push subscription at
-   trackFollow/<dirId>/<sid>. dirId = first 16 hex of SHA-256("rd-track:" + room), the same sum the
-   server makes, so a track this driver raced at tonight (liveDriven, verified) is followed on its own.
+   trackFollow/<dirId>/<sid>. dirId = first 16 hex of SHA-256("rd-track:" + the track's id, or the room
+   code for an old room without one), the same sum the server makes, so a track this driver raced at
+   tonight (liveDriven, verified) is followed on its own.
    dv_follow = {dirs: {dirId: {name, auto}}, off: [dirIds unfollowed by hand, never auto-followed again],
    sid, saved: [dirIds saved with that sid]}. Same subscription as cheer alerts; iPhone needs Driven on
    the home screen first (Apple's rule). */
@@ -3392,7 +3393,14 @@ function autoFollowLive(rows) {
   var rooms = [];
   (rows || []).forEach(function (r) { if (r && r.room && rooms.indexOf(r.room) < 0) rooms.push(r.room); });
   if (!rooms.length || !window.crypto || !crypto.subtle) return;
-  Promise.all(rooms.map(trackDirId)).then(function (ids) {
+  // The list is keyed by the track's own id (the same in every room it makes), read from the room.
+  Promise.all(rooms.map(function (room) {
+    return firebase.database().ref('tracks/' + room + '/track').once('value').then(function (snap) {
+      var t = snap.val(); try { t = typeof t === 'string' ? JSON.parse(t) : t; } catch (e) { t = null; }
+      var id = t && typeof t.id === 'string' && /^track_[a-z0-9]{4,30}$/.test(t.id) ? t.id : room;
+      return trackDirId(id);
+    }, function () { return trackDirId(room); });
+  })).then(function (ids) {
     var st = followState();
     var fresh = ids.filter(function (id) { return !st.dirs[id] && st.off.indexOf(id) < 0; });
     if (!fresh.length) return;
@@ -3498,7 +3506,7 @@ function alertsRowHtml(onHome) {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-23.v40';
+const APP_VERSION = '2026-12-23.v41';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
