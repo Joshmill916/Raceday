@@ -1,4 +1,4 @@
-// Driven: "My race pass". A live card gets a button on Home that shows the driver's QR full screen
+// Driven: "My Driven pass". A live card gets a button on Home that shows the driver's QR full screen
 // on white with the link code, for the sign-up table to scan. The QR holds the picture link
 // (raceday-d32dd.web.app/d/CODE), which RaceDay 2's parseDrivenCode() reads; a card that isn't
 // live has no button. Done closes it. RaceDay 2's sign-up puts "Scan Driven QR" at the top.
@@ -32,11 +32,11 @@ const check = (name, ok, extra) => {
   await page.waitForTimeout(200);
 
   console.log('\n=== Card not live yet ===');
-  check('no race pass button before the card is live', await page.evaluate(() => !document.querySelector('#page-home .rp-open')));
+  check('no Driven pass button before the card is live', await page.evaluate(() => !document.querySelector('#page-home .rp-open')));
 
   console.log('\n=== Live card ===');
   await page.evaluate(() => { P.driver.number = '47'; P.publishedAt = Date.now(); P.shortCode = 'K7Q2M4XN'; renderHome(); });
-  check('Home shows "My race pass"', await page.evaluate(() => /My race pass/.test((document.querySelector('#page-home .rp-open') || {}).textContent || '')));
+  check('Home shows "My Driven pass"', await page.evaluate(() => /My Driven pass/.test((document.querySelector('#page-home .rp-open') || {}).textContent || '')));
   await page.click('#page-home .rp-open');
   await page.waitForTimeout(150);
   const pass1 = await page.evaluate(() => { const o = $id('racePass'); return o ? o.innerText : ''; });
