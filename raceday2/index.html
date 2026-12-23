@@ -872,7 +872,7 @@ const GARAGE_KEY = 'rd_garage_v2';
 const ACTIVE_TRACK_KEY = 'rd_active_track_v2';
 // Reported with every usage row and crash. The part after the dot MUST match this app's
 // sw.js CACHE number (tests/test-app-version.js) — bump both together on each release.
-const APP_VERSION = '2026-12-23.v49';
+const APP_VERSION = '2026-12-23.v50';
 const LEGAL_VERSION = '2026-06';   // bump when Terms / Privacy wording changes, so acceptances are versioned
 const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 const FIREBASE_CONFIG = {
@@ -1410,6 +1410,7 @@ function activateLic() {
   }
   S.license = { code: parts.join('-'), name: parts[0], exp: parts[1] };   // packet count (S.licUse[code]) is preserved, so re-entering a code never resets it
   save();
+  mapLicPush();
   renderLicCard(); renderLicBanner();
   alert('✅ Activated — licensed to ' + parts[0] + ', ' + fmtExp(parts[1]) + '.');
 }
@@ -2090,6 +2091,7 @@ function staffWatchPin() {
     const v = snap.val();
     if (typeof v === 'string' && v !== S.adminPin) { S.adminPin = v; persistLocal(); renderHeader(); }
   }, () => {});
+  mapLicPush();
 }
 function staffSharePin() {
   if (!Staff.ok || !syncOn() || !syncKey() || !window.firebase || !firebase.apps.length) return;
@@ -6076,6 +6078,93 @@ function clearRaceNote() {
   delete S.settings.raceNote;
   save(); renderAdmin();
 }
+/* Your track on the map (2026-12-23, Josh: "if they purchase RaceDay then their website would work").
+   The track map (/map/) and Driven's Find a track list every oval and road course in the US. A track with a
+   paid license picks its listing here and gives its website: S.settings.mapLink = {id, site} (synced with
+   settings) and the license code goes to trackLic/<room> (staff write, nobody reads). The server checks the
+   code and the plan (functions/lib/trackPush.js) before trackDir carries the website, so the link shows only
+   while the track is paid up. Needs sync on (a room) and a track name, same as the Driven listing. */
+const MapPick = { list: null, loading: false, q: '', err: '' };
+function mapPaid() { const st = licStatus(); return st.licensed && !st.expired; }
+function mapLoadList() {
+  if (MapPick.list || MapPick.loading) return;
+  MapPick.loading = true;
+  fetch('../map/tracks.json', { cache: 'no-cache' }).then(r => r.json()).then(j => {
+    MapPick.list = (j && Array.isArray(j.tracks) ? j.tracks : []).filter(t => t && /^[a-f0-9]{10}$/.test(t.id));
+  }).catch(() => { MapPick.err = "Couldn't load the track list. Check the internet and try again."; })
+    .then(() => { MapPick.loading = false; renderMapLink(); });
+}
+function mapNorm(v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function mapFind(id) { return (MapPick.list || []).find(t => t.id === id) || null; }
+function mapCatText(t) { return (t.cats || []).map(c => c === 'road' ? 'Road course' : 'Oval').join(' + '); }
+function renderMapLink() {
+  const el = document.getElementById('mapLinkCard');
+  if (!el) return;
+  const ml = S.settings.mapLink || null;
+  let h = '<h3 style="margin:0 0 4px">Your track on the map</h3>'
+    + '<p class="tiny" style="margin:0 0 10px">The <a href="../map/" target="_blank" rel="noopener">RaceDay track map</a> and the Driven app list every oval and road course in the US. '
+    + 'Tracks that run RaceDay get the RaceDay badge, and drivers can follow them for race-night alerts.</p>';
+  if (!mapPaid()) {
+    el.innerHTML = h + '<div class="note" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px">'
+      + '<b>Official listing comes with a RaceDay license.</b> Your website link goes on your listing on the map and in Driven once your track has a season pass, race packet or other license (Admin → License).</div>';
+    return;
+  }
+  if (!MapPick.list) { mapLoadList(); }
+  const cur = ml && ml.id ? mapFind(ml.id) : null;
+  const ready = syncOn() && S.track.name;
+  if (cur && !MapPick.q) {
+    h += '<div class="rowflex" style="align-items:center;gap:10px;margin-bottom:10px"><div style="flex:1;min-width:0"><b>' + esc(cur.name) + '</b><div class="tiny">'
+      + esc([cur.town, cur.state].filter(Boolean).join(', ')) + ' · ' + esc(mapCatText(cur)) + '</div></div>'
+      + '<button class="btn btn-sm" onclick="MapPick.q=\' \';renderMapLink();document.getElementById(\'mapQ\').focus()">Change</button></div>';
+  } else {
+    h += '<div class="field"><label for="mapQ">Find your track</label><input id="mapQ" type="search" autocomplete="off" placeholder="Track name or town" value="' + esc(MapPick.q.trim()) + '" oninput="MapPick.q=this.value;mapPickRows()"></div>'
+      + '<div id="mapPickRows"></div>';
+  }
+  h += '<div class="field" style="margin-top:8px"><label for="mapSite">Your website</label><input id="mapSite" type="url" inputmode="url" maxlength="200" placeholder="e.g. riversidespeedway.com" value="' + esc(ml && ml.site || '') + '" onchange="saveMapSite(this.value)"></div>'
+    + '<p class="tiny" style="margin:0">' + (cur
+      ? (ready ? 'Your listing shows your website and the RaceDay badge, for as long as your license is active.' : 'Shows once multi-device sync is on and your track has a name.')
+      : 'Pick your listing, then add your website.') + ' Not on the map? Text Josh at (260) 207-4983 and he\'ll add it.</p>'
+    + (cur ? '<button class="btn btn-sm btn-ghost" style="margin-top:8px" onclick="clearMapLink()">Remove my listing link</button>' : '');
+  if (MapPick.err) h += '<p class="tiny" style="color:var(--pit-red)">' + esc(MapPick.err) + '</p>';
+  el.innerHTML = h;
+  mapPickRows();
+}
+function mapPickRows() {
+  const box = document.getElementById('mapPickRows');
+  if (!box) return;
+  if (!MapPick.list) { box.innerHTML = '<p class="tiny">' + (MapPick.loading ? 'Loading the track list…' : '') + '</p>'; return; }
+  const q = mapNorm(MapPick.q || (S.track.name || ''));
+  if (!q) { box.innerHTML = ''; return; }
+  const rows = MapPick.list.filter(t => mapNorm(t.name).includes(q) || mapNorm(t.town).includes(q)).slice(0, 8);
+  box.innerHTML = rows.length ? rows.map(t => '<button class="btn btn-block" style="text-align:left;margin:4px 0;justify-content:flex-start" onclick="pickMapTrack(\'' + t.id + '\')"><span><b>'
+      + esc(t.name) + '</b> <span class="tiny">' + esc([t.town, t.state].filter(Boolean).join(', ')) + ' · ' + esc(mapCatText(t)) + '</span></span></button>').join('')
+    : '<p class="tiny">No track by that name. Try the town, or text Josh to add it.</p>';
+}
+function pickMapTrack(id) {
+  if (!adminOk() || !mapPaid() || !/^[a-f0-9]{10}$/.test(id)) return;
+  S.settings.mapLink = Object.assign({}, S.settings.mapLink || {}, { id });
+  MapPick.q = '';
+  save(); mapLicPush(); renderMapLink();
+}
+function saveMapSite(v) {
+  if (!adminOk()) return;
+  const site = String(v || '').trim().slice(0, 200);
+  if (site && !/^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/[^\s"'<>\\]*)?$/i.test(site)) { alert('That doesn\'t look like a website address. Example: riversidespeedway.com'); renderMapLink(); return; }
+  S.settings.mapLink = Object.assign({}, S.settings.mapLink || {}, { site });
+  save(); mapLicPush(); renderMapLink();
+}
+function clearMapLink() {
+  if (!adminOk()) return;
+  delete S.settings.mapLink;
+  save(); renderMapLink();
+}
+// The license code the server checks before showing the website (trackLic/<room>, staff only).
+function mapLicPush() {
+  if (!S.settings.mapLink || !S.license || !mapPaid()) return;
+  if (!Staff.ok || !syncOn() || !syncKey() || !window.firebase || !firebase.apps.length) return;
+  firebase.database().ref('trackLic/' + syncKey()).set({ code: String(S.license.code).slice(0, 40), at: Date.now() }).catch(() => {});
+}
+
 /* Follow a track on Driven (2026-12-23): a synced track with a name is listed in Driven, where
    drivers follow it; every race note posted here is then pushed to their phones, even locked
    (functions/lib/trackPush.js reads the note and the switch straight from the synced room). Default
@@ -9579,7 +9668,7 @@ const ADMIN_SECTIONS = [
   { id:'tech',     door:'night',  ico:'🔧', label:'Tech inspection',    hint:'Checklist, pass/fail per car, tech tablet link', kw:'tech inspection weight tires safety fuel seal claim pass fail recheck' },
   { id:'schedule', door:'night',  ico:'📣', label:'Schedule & notes',   hint:'Tonight\'s times and a note for the TV and fans', kw:'schedule time practice laps note announcement red flag restart message board driven alert push rainout follow' },
   { id:'payouts',  door:'night',  ico:'💵', label:'Payouts',            hint:'Purse payouts, paid/unpaid, season totals', kw:'payout purse pay money owner check cash 1099 season totals' },
-  { id:'track',    door:'setup',  ico:'🏁', label:'Track identity',     hint:'Name, logo, length, surface', kw:'name logo header surface configuration oval' },
+  { id:'track',    door:'setup',  ico:'🏁', label:'Track identity',     hint:'Name, logo, length, surface, map listing', kw:'name logo header surface configuration oval map website listing official' },
   { id:'classes',  door:'setup',  ico:'🏎',  label:'Race classes',      hint:'Add classes, pills, invert, running order', kw:'class pill invert heat qualifying age group specs' },
   { id:'format',   door:'setup',  ico:'⚙️',  label:'Race format',       hint:'Heat size, B-mains, feature size', kw:'heat fill alternate block bmain b-main parallel cascade transfers' },
   { id:'points',   door:'setup',  ico:'🏆', label:'Points series',      hint:'Standard, F1-style, linear, custom', kw:'points table preset standard f1 linear podium' },
@@ -10098,9 +10187,11 @@ function secTrack() {
     + '<div class="field"><label for="trackHistory">Track history <span class="tiny" style="font-weight:400">— shown to spectators, optional</span></label>'
     + '<textarea id="trackHistory" rows="3" placeholder="When it opened, what makes it unique, anything fans should know." onchange="saveTrack()"></textarea></div>'
     + '<button class="btn btn-sm" onclick="openSetupWizard()">Re-run the setup wizard</button>'
-    + '</div>';
+    + '</div>'
+    + '<div class="card" id="mapLinkCard"></div>';
 }
 function mountTrack() {
+  renderMapLink();
   document.getElementById('trackName').value = S.track.name;
   document.getElementById('trackLength').value = S.track.length || '';
   document.getElementById('trackSurface').value = S.track.surface || '';

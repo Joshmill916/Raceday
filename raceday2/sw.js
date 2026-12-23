@@ -5,7 +5,7 @@
    icons/manifest. Firebase / CDN / Apps Script always hit the network.
    The display font is embedded in index.html, so a cold offline load renders
    in the real typeface rather than a fallback. */
-const CACHE = 'raceday2-v49';
+const CACHE = 'raceday2-v50';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-rd.png', './vendor/jsqr.min.js'];
 
 self.addEventListener('install', e => {
@@ -24,6 +24,11 @@ self.addEventListener('fetch', e => {
   if (url.origin !== self.location.origin) return;   // sync/CDN/telemetry → straight to network
 
   const isDoc = req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('index.html');
+  // The US track list (Admin → Track identity → Your track on the map) changes as tracks are added: network first.
+  if (url.pathname.endsWith('/map/tracks.json')) {
+    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return r; }).catch(() => caches.match(req)));
+    return;
+  }
   if (isDoc) {
     e.respondWith(
       fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return r; })

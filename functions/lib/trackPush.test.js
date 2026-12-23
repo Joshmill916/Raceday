@@ -97,5 +97,34 @@ const sub = e => ({ e, k: 'p256', a: 'auth', at: NOW - 1000 });
     await tp.onTrackWrite({ db, send: send6, room, now: NOW + 2000 });
     ok('the next new note is sent', send6.sent.length === 1 && send6.sent[0].body === newer.text);
   }
+  console.log('=== official listing (paid license) ===');
+  {
+    const SALT = 'test-salt';
+    const lic = (name, exp) => name + '-' + exp + '-' + (function h(str) { let x = 2166136261; for (let i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); } return (x >>> 0).toString(36).toUpperCase(); })(name + '|' + exp + '|' + SALT).slice(0, 6);
+    ok('a forever code is paid', tp.licPaid(lic('SPEEDWAY', '0'), SALT, NOW));
+    ok('this season\'s pass is paid, last season\'s is not', tp.licPaid(lic('SPEEDWAY', 'S2026'), SALT, NOW) && !tp.licPaid(lic('SPEEDWAY', 'S2025'), SALT, NOW));
+    ok('a month plan runs through its month', tp.licPaid(lic('SPEEDWAY', '202612'), SALT, NOW) && !tp.licPaid(lic('SPEEDWAY', '202611'), SALT, NOW));
+    ok('a race packet counts as paid', tp.licPaid(lic('SPEEDWAY', 'R10'), SALT, NOW));
+    ok('a made-up code is not paid', !tp.licPaid('SPEEDWAY-0-ABC123', SALT, NOW) && !tp.licPaid('', SALT, NOW));
+    ok('no salt, nothing is paid', !tp.licPaid(lic('SPEEDWAY', '0'), '', NOW));
+    ok('websites: https added, other schemes and junk refused',
+      tp.cleanSite('speedway.com') === 'https://speedway.com/' && tp.cleanSite('http://a.b.com/x') === 'http://a.b.com/x'
+      && !tp.cleanSite('javascript:alert(1)') && !tp.cleanSite('https://user:pw@a.com') && !tp.cleanSite('https://localhost') && !tp.cleanSite('a "b".com'));
+    const MAP = 'a1b2c3d4e5';
+    const st = settings({ mapLink: { id: MAP, site: 'riversidespeedway.com' } });
+    const db = fakeDb({ tracks: { [room]: { settings: st, track: track('Riverside Speedway') } }, trackLic: { [room]: { code: lic('RIVERSIDE', 'S2026'), at: NOW } } });
+    await tp.onTrackWrite({ db, send: sender(), room, now: NOW, salt: SALT });
+    const e = db.data.trackDir[id];
+    ok('a paid track\'s listing carries its map spot and website', e.map === MAP && e.site === 'https://riversidespeedway.com/', e);
+    db.data.trackLic[room] = { code: lic('RIVERSIDE', 'S2025'), at: NOW };
+    await tp.onTrackWrite({ db, send: sender(), room, now: NOW + 1000, salt: SALT });
+    ok('when the pass runs out the website goes, the listing stays', db.data.trackDir[id].name === 'Riverside Speedway' && !db.data.trackDir[id].site && !db.data.trackDir[id].map);
+    const db2 = fakeDb({ tracks: { [room]: { settings: st, track: track('Riverside Speedway') } } });
+    await tp.onTrackWrite({ db: db2, send: sender(), room, now: NOW, salt: SALT });
+    ok('a track with no license gets no website', !db2.data.trackDir[id].site && !db2.data.trackDir[id].map);
+    const db3 = fakeDb({ tracks: { [room]: { settings: settings({ mapLink: { id: '../x', site: 'a.com' } }), track: track('R') } }, trackLic: { [room]: { code: lic('R', '0'), at: NOW } } });
+    await tp.onTrackWrite({ db: db3, send: sender(), room, now: NOW, salt: SALT });
+    ok('a bad map id is ignored', !db3.data.trackDir[id].map && !db3.data.trackDir[id].site);
+  }
   console.log(`\n==== ${pass} passed ====`);
 })().catch(e => { console.error('❌', e.message); process.exit(1); });

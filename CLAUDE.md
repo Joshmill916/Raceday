@@ -210,11 +210,17 @@ profile that follows them across every RaceDay track they race at.
   on). Driven saves the push subscription (same as cheer alerts) at `trackFollow/<dirId>/<sid>`; `dv_follow` = {dirs, off, sid, saved};
   a track raced at tonight (verified liveDriven room) is followed on its own (`autoFollowLive`) unless unfollowed before.
   **Needs `firebase deploy --only database,functions`.** Guards: `functions/lib/trackPush.test.js` + `tests/test-driven-follow.js`
-- **Find a track** (2026-12-23): Driven's Link page "Find a track" = `/map/tracks.json` (name/town/lat/lng/page) joined with
-  trackDir by name (`trackNorm`); RaceDay tracks get a RaceDay badge + Follow, others a Page link; "Near me" sorts by miles
-  (`dv_near`, rounded, this phone only). `/map/` reads trackDir over REST and badges RaceDay tracks with "Follow in Driven"
-  (`/driven/?follow=<dirId>` marks it, `handleFollowParam`). Driven's sw fetches tracks.json network-first. Josh 12/23: a track that
-  uses RaceDay can be listed (in-product; posts still never name tracks). Guard: `tests/test-driven-follow.js`
+- **US track map + Find a track** (2026-12-23): `/map/tracks.json` = every oval and road course in the US (~920; Josh: "no matter
+  what they race", no drag strips yet; a place with both is listed once in each category, `cats: ['oval','road']`), built from
+  OpenStreetMap by `tools/build-us-tracks.py` (shape decides oval vs road; town from the Census gazetteer; hand-added tracks in
+  `tools/tracks-extra.json`; ODbL credit on the map, keep it). `/map/`: Ovals / Road courses / RaceDay chips, state picker, search,
+  colored pins. Driven's Link page "Find a track": same list joined with trackDir (search, Ovals / Road courses, "Near me" by miles,
+  `dv_near` this phone only); RaceDay tracks get a badge + Follow. **Websites show ONLY for a track's official listing** (Josh: a
+  track that buys RaceDay gets its website): RaceDay 2 Admin → Track identity → "Your track on the map" (`renderMapLink`, licensed
+  only, `mapPaid()`) saves `S.settings.mapLink = {id, site}` and the license code at `trackLic/<room>` (staff write, read false);
+  `trackPush.js` checks the code with the secret `LIC_SALT` + plan not over (`licPaid`) and only then puts `map` + `site` on
+  `trackDir`. Both sw's fetch tracks.json network-first. Posts still never name tracks. Guards: `tests/test-driven-follow.js`,
+  `tests/v2/test-v2-map-listing.js`, `functions/lib/trackPush.test.js`. **Needs `firebase deploy --only database,functions`.**
 - **Driver pages easier to reach** (2026-12-23): short address `victoryraceday.com/d/CODE` (root `404.html` forwards a link code
   to `/d/?CODE`, anything else is a not-found page with a code box); Driven Home shows "Your page" with Copy (`pageAddrHtml`) and
   links to the guides and Find a driver; `/drivers/#find` has a Find a driver box. Guard: `tests/test-driven-follow.js`

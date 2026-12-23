@@ -9,19 +9,19 @@
 try{if(localStorage.getItem('raceday_v1')||localStorage.getItem('raceday_v2')||localStorage.getItem('profiles_v1'))return;}catch(e){}
 location.replace('https://'+location.host+location.pathname+location.search+location.hash);})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Midwest Dirt Kart Track Map — free</title>
-<meta name="description" content="A free map of dirt oval kart tracks in Indiana, Ohio, Michigan, Kentucky and Illinois, indoor and outdoor. Find a place to race, or tell us about a track we missed.">
+<title>US Race Track Map: every oval and road course — free</title>
+<meta name="description" content="A free map of every oval and road course in the US: dirt and asphalt ovals, road courses and kart tracks in all 50 states. Find a place to race near you.">
 <link rel="canonical" href="https://victoryraceday.com/map/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://victoryraceday.com/map/">
-<meta property="og:title" content="Midwest Dirt Kart Track Map">
-<meta property="og:description" content="A free map of dirt oval kart tracks in Indiana, Ohio, Michigan, Kentucky and Illinois, indoor and outdoor. Find a place to race, or tell us about a track we missed.">
+<meta property="og:title" content="US Race Track Map: every oval and road course">
+<meta property="og:description" content="A free map of every oval and road course in the US: dirt and asphalt ovals, road courses and kart tracks in all 50 states. Find a place to race near you.">
 <meta property="og:image" content="https://victoryraceday.com/img/share-raceday.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Midwest Dirt Kart Track Map">
-<meta name="twitter:description" content="A free map of dirt oval kart tracks in Indiana, Ohio, Michigan, Kentucky and Illinois, indoor and outdoor. Find a place to race, or tell us about a track we missed.">
+<meta name="twitter:title" content="US Race Track Map: every oval and road course">
+<meta name="twitter:description" content="A free map of every oval and road course in the US: dirt and asphalt ovals, road courses and kart tracks in all 50 states. Find a place to race near you.">
 <meta name="twitter:image" content="https://victoryraceday.com/img/share-raceday.png">
 <link rel="apple-touch-icon" href="/raceday/icon-rd.png">
 <link rel="icon" type="image/png" sizes="512x512" href="/raceday/icon-rd.png">
@@ -172,13 +172,20 @@ a{color:inherit}
 .trk .fol{display:inline-block;margin-top:6px;font-weight:700}
 .trk a.go{display:block;margin-top:12px;font-weight:700;color:var(--clay)}
 .trk button.show{margin-top:8px;background:none;border:0;padding:0;font:inherit;font-size:.88rem;color:var(--muted);text-decoration:underline;cursor:pointer}
-.ask{display:grid;grid-template-columns:1fr 1fr;gap:22px}
-@media (max-width:760px){.ask{grid-template-columns:1fr}}
+.ask{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px}
 .ask .box{border:1px solid var(--line-dark);border-radius:12px;padding:24px}
 .ask h2{font-size:1.7rem;font-weight:800}
 .ask p{color:#c7c8cd;margin-top:10px}
 .ask .btn{margin-top:18px}
 .madeby{font-size:.92rem;color:var(--muted);margin-top:28px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.tools select,.tools input{font:inherit;font-size:1rem;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);min-height:42px}
+.tools input{flex:1;min-width:180px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:.74rem;color:var(--muted);margin:10px 0 0}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.trk .kind.road{border-color:#2f6fd6;color:#2f6fd6}
+.more{display:block;margin:22px auto 0}
+.trk a.site{display:block;margin-top:10px;font-weight:700;color:var(--clay)}
 .leaflet-popup-content{font-family:var(--body-f);font-size:.95rem}
 .leaflet-popup-content b{display:block;font-size:1.02rem}
 </style>
@@ -196,26 +203,31 @@ a{color:inherit}
 <header class="hero">
   <div class="wrap">
     <div class="eyebrow"><span class="flag"></span>Free track map</div>
-    <h1>Midwest dirt kart<br><em>track map</em></h1>
-    <p class="lede">Dirt oval kart tracks in Indiana, Ohio, Michigan, Kentucky and Illinois, indoor and outdoor. Tap a pin for the track's page. Check with the track before you load up.</p>
+    <h1>Every oval and<br><em>road course</em> in the US</h1>
+    <p class="lede">Dirt and asphalt ovals, road courses and kart tracks in all 50 states, big and small, whatever they race. Tap a pin for the track. Check with the track before you load up.</p>
   </div>
 </header>
 <div class="checker on-dark"></div>
 
 <section class="map-band">
   <div class="wrap">
-    <div class="filters" role="group" aria-label="Show tracks in">
-      <button class="chip" data-st="ALL" aria-pressed="true">All</button>
-      <button class="chip" data-st="IN" aria-pressed="false">Indiana</button>
-      <button class="chip" data-st="OH" aria-pressed="false">Ohio</button>
-      <button class="chip" data-st="MI" aria-pressed="false">Michigan</button>
-      <button class="chip" data-st="KY" aria-pressed="false">Kentucky</button>
-      <button class="chip" data-st="IL" aria-pressed="false">Illinois</button>
+    <div class="filters" role="group" aria-label="Kind of track">
+      <button class="chip" data-cat="ALL" aria-pressed="true">All tracks</button>
+      <button class="chip" data-cat="oval" aria-pressed="false">Ovals</button>
+      <button class="chip" data-cat="road" aria-pressed="false">Road courses</button>
+      <button class="chip" data-cat="rd" aria-pressed="false">RaceDay tracks</button>
     </div>
-    <div id="map" role="region" aria-label="Map of dirt kart tracks"></div>
+    <div class="tools">
+      <select id="stSel" aria-label="State"><option value="ALL">All states</option></select>
+      <input id="q" type="search" placeholder="Search a track or town" aria-label="Search a track or town" autocomplete="off">
+    </div>
+    <div id="map" role="region" aria-label="Map of US race tracks"></div>
+    <div class="legend"><span><i style="background:#c8551e"></i>Oval</span><span><i style="background:#2f6fd6"></i>Road course</span><span><i style="background:#7a4fd0"></i>Both</span><span><i style="background:#ffd23f"></i>Runs RaceDay</span></div>
     <p class="count" id="count"></p>
     <div class="list" id="list"></div>
+    <button class="btn ghost more" id="moreBtn" hidden>Show more tracks</button>
     <p class="madeby">Racing at one of these? <a href="/drivers/">Make your free Driven page</a> so your family and fans can follow you and cheer you on.</p>
+    <p class="madeby">Track data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, available under the Open Database License. Drag strips and motocross aren't on the map yet.</p>
   </div>
 </section>
 
@@ -223,8 +235,13 @@ a{color:inherit}
   <div class="wrap ask">
     <div class="box">
       <h2>Missing a track?</h2>
-      <p>This map is new, and a lot of good tracks aren't on it yet. If your track is missing or something here is wrong, tell me and I'll add or fix it.</p>
+      <p>A lot of good tracks still aren't on the map. If your track is missing or something here is wrong, tell me and I'll add or fix it.</p>
       <a class="btn" id="fixBtn" href="https://m.me/victoryraceday" target="_blank" rel="noopener">Tell me about a track <span class="btn-arrow">→</span></a>
+    </div>
+    <div class="box">
+      <h2>Is this your track?</h2>
+      <p>Tracks that run RaceDay get the RaceDay badge on the map and in the Driven app, a link to their own website, and drivers who follow them get race-night alerts on their phones.</p>
+      <a class="btn" href="/pricing.html">See RaceDay for tracks <span class="btn-arrow">→</span></a>
     </div>
     <div class="box">
       <h2>2027 schedules</h2>
@@ -243,58 +260,78 @@ a{color:inherit}
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
-/* Track list lives in /map/tracks.json (one line per track). Town-level pins only. */
+/* Track list: /map/tracks.json, every oval and road course in the US (tools/build-us-tracks.py, OpenStreetMap).
+   cats = ['oval'] / ['road'] / both. RaceDay tracks come from trackDir (public, kept by the server): an entry
+   with `map` = a listing's id is that track's OFFICIAL listing (paid license) and only those show a website
+   (`site`); other RaceDay tracks are matched by name and get the badge + Follow, no website (Josh 2026-12-23). */
 (function(){
-  var listEl=document.getElementById('list'), countEl=document.getElementById('count');
-  var map=null, markers=[], tracks=[], state='ALL';
-  var STATES={IN:'Indiana',OH:'Ohio',MI:'Michigan',KY:'Kentucky',IL:'Illinois'};
+  var listEl=document.getElementById('list'), countEl=document.getElementById('count'), moreBtn=document.getElementById('moreBtn');
+  var stSel=document.getElementById('stSel'), qEl=document.getElementById('q');
+  var map=null, layer=null, markers=[], tracks=[], cat='ALL', st='ALL', q='', limit=60;
+  var STATES={AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'Washington DC',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming'};
   function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-  function safeUrl(u){return /^https:\/\//.test(u||'')?u:'';}
-  function linkLabel(u){return /facebook\.com/.test(u)?'Facebook page':'Website';}
-  /* RaceDay tracks (Josh, 2026-12-23: "If a track uses Raceday you can list it"): the public list
-     trackDir (name per track, kept by the server) is read once; a track whose name matches gets a
-     RaceDay badge and "Follow in Driven" (/driven/?follow=<id>). Fails quietly: the map works without it. */
-  var rdByName={};
+  function safeSite(u){return /^https?:\/\/([a-z0-9-]+\.)+[a-z]{2,}(\/[^\s"'<>]*)?$/i.test(u||'')&&String(u).length<=200?u:'';}
   function norm(n){return String(n||'').toLowerCase().replace(/&/g,'and').replace(/[^a-z0-9]/g,'');}
-  function rdId(t){var id=rdByName[norm(t.name)];return /^[a-f0-9]{16}$/.test(id||'')?id:'';}
-  function popup(t){var u=safeUrl(t.url),id=rdId(t);return '<b>'+esc(t.name)+'</b>'+esc(t.town)+', '+esc(t.state)+' &middot; '+esc(t.kind)+(id?' &middot; <b>RaceDay</b>':'')+(u?'<br><a href="'+esc(u)+'" target="_blank" rel="noopener">'+linkLabel(u)+'</a>':'')+(id?'<br><a href="/driven/?follow='+id+'">Follow in Driven</a>':'');}
-  function render(){
-    var shown=tracks.filter(function(t){return state==='ALL'||t.state===state;});
-    shown.sort(function(a,b){return a.state===b.state?a.name.localeCompare(b.name):a.state.localeCompare(b.state);});
-    countEl.textContent=shown.length+(shown.length===1?' track':' tracks')+(state==='ALL'?' on the map':' in '+STATES[state]);
-    listEl.innerHTML=shown.map(function(t){var i=tracks.indexOf(t),u=safeUrl(t.url);
-      return '<div class="trk"><h3>'+esc(t.name)+'</h3><div class="where">'+esc(t.town)+', '+esc(t.state)+'</div>'+
-        '<span class="kind'+(/indoor/i.test(t.kind)?' indoor':'')+'">'+esc(t.kind)+'</span>'+(rdId(t)?'<span class="rd">RaceDay</span>':'')+
-        (rdId(t)?'<br><a class="fol" href="/driven/?follow='+rdId(t)+'">Follow in Driven →</a>':'')+
-        (u?'<a class="go" href="'+esc(u)+'" target="_blank" rel="noopener">'+linkLabel(u)+' →</a>':'')+
+  var rdByName={}, rdByMap={};
+  function rd(t){var o=rdByMap[t.id];if(o)return o;var id=rdByName[norm(t.name)];return id?{id:id}:null;}
+  function has(t,c){return (t.cats||[]).indexOf(c)>=0;}
+  function kindText(t){var o=has(t,'oval'),r=has(t,'road');return (t.indoor?'Indoor ':'')+(o&&r?'Oval + road course':r?'Road course':'Oval')+(t.surface?' · '+(t.surface==='dirt'?'dirt':'paved'):'');}
+  function color(t){if(rd(t))return '#ffd23f';var o=has(t,'oval'),r=has(t,'road');return o&&r?'#7a4fd0':r?'#2f6fd6':'#c8551e';}
+  function links(t){var r=rd(t),u=r&&safeSite(r.site);return (r?'<span class="rd">RaceDay</span>':'')+(u?'<a class="site" href="'+esc(u)+'" target="_blank" rel="noopener">Official website →</a>':'')+(r?'<a class="fol" href="/driven/?follow='+r.id+'">Follow in Driven →</a>':'');}
+  function popup(t){var r=rd(t),u=r&&safeSite(r.site);return '<b>'+esc(t.name)+'</b>'+esc(t.town?t.town+', ':'')+esc(t.state)+' &middot; '+esc(kindText(t))+(r?' &middot; <b>RaceDay</b>':'')+(u?'<br><a href="'+esc(u)+'" target="_blank" rel="noopener">Official website</a>':'')+(r?'<br><a href="/driven/?follow='+r.id+'">Follow in Driven</a>':'');}
+  function match(t){
+    if(st!=='ALL'&&t.state!==st)return false;
+    if(cat==='rd'&&!rd(t))return false;
+    if(cat==='oval'&&!has(t,'oval'))return false;
+    if(cat==='road'&&!has(t,'road'))return false;
+    if(q){var n=norm(q);if(norm(t.name).indexOf(n)<0&&norm(t.town).indexOf(n)<0)return false;}
+    return true;
+  }
+  function render(fit){
+    var shown=tracks.filter(match);
+    shown.sort(function(a,b){var ra=rd(a)?0:1,rb=rd(b)?0:1;if(ra!==rb)return ra-rb;return a.state===b.state?a.name.localeCompare(b.name):a.state.localeCompare(b.state);});
+    var where=st==='ALL'?'in the US':'in '+STATES[st];
+    countEl.textContent=shown.length+(shown.length===1?' track ':' tracks ')+where+(cat==='oval'?' with an oval':cat==='road'?' with a road course':cat==='rd'?' running RaceDay':'');
+    listEl.innerHTML=shown.slice(0,limit).map(function(t){var i=tracks.indexOf(t),o=has(t,'oval'),r=has(t,'road');
+      return '<div class="trk"><h3>'+esc(t.name)+'</h3><div class="where">'+esc(t.town?t.town+', ':'')+esc(STATES[t.state]||t.state)+'</div>'+
+        (o?'<span class="kind'+(t.indoor?' indoor':'')+'">'+(t.indoor?'Indoor oval':'Oval')+'</span> ':'')+(r?'<span class="kind road">Road course</span> ':'')+links(t)+
         (map?'<button class="show" data-i="'+i+'">Show on map</button>':'')+'</div>';}).join('');
+    moreBtn.hidden=shown.length<=limit;
     if(map){
-      markers.forEach(function(m,i){var on=state==='ALL'||tracks[i].state===state;if(on&&!map.hasLayer(m))m.addTo(map);if(!on&&map.hasLayer(m))map.removeLayer(m);});
-      var pts=shown.map(function(t){return [t.lat,t.lng];});
-      if(pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:9});
+      layer.clearLayers();
+      shown.forEach(function(t){var m=markers[tracks.indexOf(t)];m.setStyle({fillColor:color(t)});layer.addLayer(m);});
+      if(fit!==false){var pts=shown.map(function(t){return [t.lat,t.lng];});if(pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:9});}
     }
   }
   document.querySelectorAll('.chip').forEach(function(b){b.addEventListener('click',function(){
-    state=b.getAttribute('data-st');
+    cat=b.getAttribute('data-cat');limit=60;
     document.querySelectorAll('.chip').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false');});
     render();
   });});
+  stSel.addEventListener('change',function(){st=stSel.value;limit=60;render();});
+  var qt=null;qEl.addEventListener('input',function(){clearTimeout(qt);qt=setTimeout(function(){q=qEl.value.trim();limit=60;render();},180);});
+  moreBtn.addEventListener('click',function(){limit+=120;render(false);});
   listEl.addEventListener('click',function(e){var b=e.target.closest('button.show');if(!b||!map)return;
-    var i=+b.getAttribute('data-i');map.setView([tracks[i].lat,tracks[i].lng],10);markers[i].openPopup();
+    var i=+b.getAttribute('data-i');map.setView([tracks[i].lat,tracks[i].lng],11);markers[i].openPopup();
     document.getElementById('map').scrollIntoView({behavior:'smooth',block:'center'});});
   fetch('tracks.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(d){
     tracks=(d.tracks||[]).filter(function(t){return t&&t.name&&STATES[t.state]&&isFinite(t.lat)&&isFinite(t.lng);});
+    var used={};tracks.forEach(function(t){used[t.state]=1;});
+    Object.keys(STATES).filter(function(k){return used[k];}).sort(function(a,b){return STATES[a].localeCompare(STATES[b]);}).forEach(function(k){
+      var o=document.createElement('option');o.value=k;o.textContent=STATES[k];stSel.appendChild(o);});
     if(window.L){
-      map=L.map('map',{scrollWheelZoom:false});
+      map=L.map('map',{scrollWheelZoom:false,preferCanvas:true});
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
-      markers=tracks.map(function(t){return L.marker([t.lat,t.lng],{title:t.name}).bindPopup(popup(t));});
+      layer=L.layerGroup().addTo(map);
+      markers=tracks.map(function(t){return L.circleMarker([t.lat,t.lng],{radius:6,weight:1.5,color:'#fff',fillOpacity:.95,fillColor:color(t)}).bindTooltip(t.name).bindPopup(function(){return popup(t);});});
     } else { document.getElementById('map').style.display='none'; }
     render();
     fetch('https://raceday-d32dd-default-rtdb.firebaseio.com/trackDir.json').then(function(r){return r.json();}).then(function(dir){
       if(!dir||typeof dir!=='object')return;
-      Object.keys(dir).forEach(function(k){var v=dir[k];if(/^[a-f0-9]{16}$/.test(k)&&v&&typeof v.name==='string')rdByName[norm(v.name)]=k;});
-      if(markers.length)markers.forEach(function(m,i){m.setPopupContent(popup(tracks[i]));});
-      render();
+      Object.keys(dir).forEach(function(k){var v=dir[k];if(!/^[a-f0-9]{16}$/.test(k)||!v||typeof v.name!=='string')return;
+        if(typeof v.map==='string'&&/^[a-f0-9]{10}$/.test(v.map))rdByMap[v.map]={id:k,site:typeof v.site==='string'?v.site:''};
+        else rdByName[norm(v.name)]=k;});
+      render(false);
     }).catch(function(){});
   }).catch(function(){countEl.textContent='The track list did not load. Refresh to try again.';});
 })();

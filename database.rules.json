@@ -154,6 +154,16 @@
     },
     "pushState": { ".read": false, ".write": false },
     "trackDir": { ".read": true, ".write": false },
+    "trackLic": {
+      "$key": {
+        ".read": false,
+        ".write": "auth != null && root.child('trackStaff').child($key).child(auth.uid).exists()",
+        ".validate": "newData.hasChildren(['code', 'at']) && newData.child('code').isString() && newData.child('code').val().length <= 40 && newData.child('at').isNumber()",
+        "code": { ".validate": true },
+        "at": { ".validate": true },
+        "$other": { ".validate": false }
+      }
+    },
     "trackFollow": {
       "$dir": {
         ".read": false,

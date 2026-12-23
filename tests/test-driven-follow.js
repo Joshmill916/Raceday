@@ -76,16 +76,32 @@ const check = (name, ok, extra) => {
   check('Unfollow removes it', await page.evaluate(id => !followState().dirs[id] && followState().off.indexOf(id) >= 0, OTHER));
 
   console.log('\n=== Find a track: the map list + RaceDay badges ===');
-  await page.evaluate(() => { window.__db.trackDir.f00dfeed00000001 = { name: 'Farminghill Kart Club', at: Date.now() }; FOLLOW.list = null; FOLLOW.map = null; FOLLOW.showAll = true; return loadTrackDir(true); });
-  await page.waitForTimeout(600);
+  const mapList = JSON.parse(fs.readFileSync(path.join(ROOT, 'map/tracks.json'), 'utf8')).tracks;
+  check('the map lists hundreds of US tracks, each an oval and/or road course', mapList.length > 500 && mapList.every(t => /^[a-f0-9]{10}$/.test(t.id) && t.cats.length && t.cats.every(c => c === 'oval' || c === 'road')));
+  check('a track with several courses is listed once in each category', mapList.some(t => /Daytona International/.test(t.name) && t.cats.join() === 'oval,road'));
+  check('no drag strips on the map yet', !mapList.some(t => /\bdrag/i.test(t.name)));
+  const WOA = mapList.find(t => t.name === 'Wide Open Acres');
+  await page.evaluate(woa => {
+    window.__db.trackDir.f00dfeed00000001 = { name: 'Farminghill Kart Club', at: Date.now() };
+    window.__db.trackDir.f00dfeed00000002 = { name: 'WOA Karting', at: Date.now(), map: woa, site: 'https://wideopenacres.example.com/' };
+    FOLLOW.list = null; FOLLOW.map = null; FOLLOW.limit = 2000; return loadTrackDir(true);
+  }, WOA.id);
+  await page.waitForTimeout(800);
   const fl = await page.evaluate(() => $id('tracksSec').innerText);
-  check('the map\'s tracks show even when they don\'t run RaceDay', /Farminghill Kart Club/.test(fl) && (fl.match(/\bPage\b/g) || []).length >= 5, fl.slice(0, 300));
+  check('the map\'s tracks show even when they don\'t run RaceDay', /Farminghill Kart Club/.test(fl) && /Daytona International Speedway/.test(fl), fl.slice(0, 300));
   check('a RaceDay track on the map is badged and has Follow', await page.evaluate(() => [...document.querySelectorAll('#tracksSec .track-row')].some(r => /Farminghill Kart Club/.test(r.textContent) && /RaceDay/.test(r.textContent) && /Follow/.test(r.textContent))));
-  check('a track that isn\'t on RaceDay has no badge', await page.evaluate(() => [...document.querySelectorAll('#tracksSec .track-row')].some(r => !/RaceDay/.test(r.textContent) && r.querySelector('a[href^="https://"]'))));
-  await page.evaluate(() => { localStorage.setItem('dv_near', JSON.stringify({ lat: 39.8, lng: -84.9 })); FOLLOW.showAll = false; rerenderTracks(); });
-  const near = await page.evaluate(() => [...document.querySelectorAll('#tracksSec .find-top ~ .card .track-row')].map(r => r.textContent));
+  check('a track that isn\'t on RaceDay has no badge and no link', await page.evaluate(() => { const rows = [...document.querySelectorAll('#tracksSec .track-row')].filter(r => !/RaceDay/.test(r.textContent)); return rows.length > 100 && rows.every(r => !r.querySelector('a')); }));
+  check('a paid track\'s official listing shows its website (matched by listing, not name)', await page.evaluate(() => [...document.querySelectorAll('#tracksSec .track-row')].some(r => /Wide Open Acres/.test(r.textContent) && /RaceDay/.test(r.textContent) && r.querySelector('a.tsite[href="https://wideopenacres.example.com/"]'))));
+  check('a RaceDay track without a paid listing has no website', await page.evaluate(() => [...document.querySelectorAll('#tracksSec .track-row')].some(r => /Farminghill/.test(r.textContent) && !r.querySelector('a'))));
+  await page.evaluate(() => { const i = document.querySelector('#tracksSec .find-q'); i.focus(); i.value = 'farminghill'; i.dispatchEvent(new Event('input')); });
+  check('search narrows the list and keeps the keyboard', await page.evaluate(() => { const rows = [...document.querySelectorAll('#findRows .track-row')]; return rows.length === 1 && /Farminghill/.test(rows[0].textContent) && document.activeElement && document.activeElement.classList.contains('find-q'); }));
+  await page.evaluate(() => { findSearch(''); findCat('road'); });
+  check('Road courses shows only road courses', await page.evaluate(() => { const rows = [...document.querySelectorAll('#findRows .track-row')]; return rows.length > 20 && rows.every(r => /road course/i.test(r.textContent)); }));
+  await page.evaluate(() => findCat('all'));
+  await page.evaluate(() => { localStorage.setItem('dv_near', JSON.stringify({ lat: 39.8, lng: -84.9 })); FOLLOW.limit = 12; rerenderTracks(); });
+  const near = await page.evaluate(() => [...document.querySelectorAll('#findRows .track-row')].map(r => r.textContent));
   check('Near me sorts closest first with miles', near.length > 2 && / mi/.test(near[0]) && (() => { const mi = near.map(t => +((t.match(/(\d+) mi/) || [])[1])).filter(n => !isNaN(n)); return mi.every((m, i) => !i || m >= mi[i - 1]); })(), near.slice(0, 3).join(' | '));
-  await page.evaluate(() => { localStorage.removeItem('dv_near'); delete window.__db.trackDir.f00dfeed00000001; FOLLOW.list = null; return loadTrackDir(true); });
+  await page.evaluate(() => { localStorage.removeItem('dv_near'); delete window.__db.trackDir.f00dfeed00000001; delete window.__db.trackDir.f00dfeed00000002; FOLLOW.list = null; return loadTrackDir(true); });
 
   console.log('\n=== Followed for you ===');
   check('Driven works out the same track id as the server', await page.evaluate(t => trackDirId(t), TID) === DIR);
@@ -117,15 +133,22 @@ const check = (name, ok, extra) => {
   console.log('\n=== The map marks RaceDay tracks ===');
   const p3 = await ctx.newPage();
   await p3.route(/cloudflareinsights|tile\.openstreetmap|unpkg\.com/, r => r.abort());
-  await p3.route(/firebaseio\.com\/trackDir\.json/, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ f00dfeed00000001: { name: 'Farminghill Kart Club', at: Date.now() } }) }));
+  await p3.route(/firebaseio\.com\/trackDir\.json/, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ f00dfeed00000001: { name: 'Farminghill Kart Club', at: Date.now() }, f00dfeed00000002: { name: 'WOA Karting', at: Date.now(), map: WOA.id, site: 'https://wideopenacres.example.com/' } }) }));
   await p3.goto(`http://localhost:${PORT}/map/`, { waitUntil: 'domcontentloaded' });
   await p3.waitForTimeout(800);
   check('the map badges a RaceDay track with Follow in Driven', await p3.evaluate(() => [...document.querySelectorAll('.trk')].some(t => /Farminghill/.test(t.textContent) && t.querySelector('.rd') && t.querySelector('a[href="/driven/?follow=f00dfeed00000001"]'))));
-  check('other map tracks have no badge', await p3.evaluate(() => [...document.querySelectorAll('.trk')].filter(t => t.querySelector('.rd')).length === 1));
+  check('other map tracks have no badge', await p3.evaluate(() => [...document.querySelectorAll('.trk')].filter(t => t.querySelector('.rd')).length === 2));
+  check('only the paid listing shows a website', await p3.evaluate(() => { const s = [...document.querySelectorAll('.trk a.site')]; return s.length === 1 && s[0].getAttribute('href') === 'https://wideopenacres.example.com/' && /Wide Open Acres/.test(s[0].closest('.trk').textContent); }));
+  await p3.click('.chip[data-cat="road"]');
+  check('the Road courses filter shows road courses only', await p3.evaluate(() => { const k = [...document.querySelectorAll('.trk')]; return k.length > 20 && k.every(t => t.querySelector('.kind.road')); }));
+  await p3.selectOption('#stSel', 'IN');
+  check('the state picker narrows to one state', await p3.evaluate(() => /in Indiana/.test(document.getElementById('count').textContent) && [...document.querySelectorAll('.trk .where')].every(w => /Indiana/.test(w.textContent))));
+  check('the map credits OpenStreetMap for the track list', /OpenStreetMap/.test(await p3.textContent('.map-band')));
 
   console.log('\n=== RaceDay 2 switch ===');
   const html = fs.readFileSync(path.join(ROOT, 'raceday2/index.html'), 'utf8');
   check('RaceDay 2 has the "Send race notes … on Driven" switch', /function drivenListHtml\(\)/.test(html) && /S\.settings\.drivenList = false/.test(html));
+  check('RaceDay 2 has "Your track on the map" for licensed tracks', /function renderMapLink\(\)/.test(html) && /trackLic\//.test(html) && /function mapPaid\(\)/.test(html));
 
   check('no page errors', errors.length === 0, errors.join(' | '));
   console.log(`\n==== ${pass} passed, ${fail} failed ====`);
