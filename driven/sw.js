@@ -27,7 +27,8 @@ self.addEventListener('fetch', e => {
   }
   if (isDoc) {
     e.respondWith(
-      fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return r; })
+      // cache: 'no-cache' asks the server every time (GitHub Pages lets browsers reuse a page for 10 minutes)
+      fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return r; })
                 .catch(() => caches.match('./index.html').then(m => m || caches.match('./')))
     );
   } else {
