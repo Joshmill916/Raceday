@@ -3441,7 +3441,7 @@ function tracksInner() {
     h += '<p class="empty">Not following any tracks yet.</p>';
   }
   var list = FOLLOW.list;
-  h += '<div class="slbl" style="margin-top:16px">Tracks on Driven</div>';
+  h += '<div class="slbl" style="margin-top:16px">RaceDay tracks</div>';
   if (list == null) h += '<p class="empty">' + (FOLLOW.loading ? 'Loading tracks…' : 'Couldn\'t load the tracks. Check your connection.') + '</p>';
   else {
     var rest = list.filter(function (t) { return !st.dirs[t.id]; });
@@ -3449,7 +3449,7 @@ function tracksInner() {
       return '<div class="track-row"><div class="tn"><b>' + esc(t.name) + '</b></div>'
         + '<button class="btn btn-sm btn-go" type="button" onclick="followTrack(\'' + t.id + '\')"' + (FOLLOW.busy ? ' disabled' : '') + '>Follow</button></div>';
     }).join('') + '</div>'
-    : '<p class="empty">' + (list.length ? 'You follow every track on Driven.' : 'No tracks on Driven yet.') + '</p>';
+    : '<p class="empty">' + (list.length ? 'You follow every RaceDay track.' : 'No RaceDay tracks yet.') + '</p>';
   }
   return h;
 }

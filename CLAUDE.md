@@ -201,7 +201,7 @@ profile that follows them across every RaceDay track they race at.
   none 10 PM-8 AM Eastern, first name + count only (`functions/lib/cheerPush.js`, state at `pushState/<pid>`, server-only).
   iPhone needs Driven on the home screen first. sw.js shows the push. **Needs `firebase deploy --only database,functions`.**
   Guards: `tests/test-driven-cheer-alerts.js` + `functions/lib/cheerPush.test.js`
-- **Follow a track** (2026-12-23): drivers follow RaceDay tracks in Driven (Link page "Tracks you follow" / "Tracks on Driven",
+- **Follow a track** (2026-12-23): drivers follow RaceDay tracks in Driven (Link page "Tracks you follow" / "RaceDay tracks",
   Home card `tracksHomeHtml`); a race note the track posts (RaceDay 2 Admin → Schedule & notes) is pushed to followers, even locked.
   The server keeps the list: `functions/lib/trackPush.js` (`trackNotePush`/`trackNamePush`, triggers on `tracks/{room}/settings` and
   `/track`) writes `trackDir/<dirId>` = {name, at} (rules: write false) and sends the newest note under 30 min old, once

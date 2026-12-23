@@ -62,7 +62,7 @@ const check = (name, ok, extra) => {
   await page.evaluate(() => openTracks());
   await page.waitForTimeout(300);
   const list = await page.evaluate(() => $id('tracksSec').innerText);
-  check('the Link page lists the tracks on Driven', /Victory Speedway/.test(list) && /Acme Kart Club/.test(list), list);
+  check('the Link page lists the RaceDay tracks', /Victory Speedway/.test(list) && /Acme Kart Club/.test(list), list);
   check('the list never shows a room code', !/SPEEDWAYX7Q|OTHERTRACK1/.test(list));
   await page.evaluate(() => { window.Notification.requestPermission = () => Promise.resolve('denied'); });
   await page.evaluate(id => followTrack(id), OTHER);
