@@ -227,6 +227,10 @@ try{if(typeof sw.getRegistration==='function')sw.getRegistration().then(function
   .fd-msg { margin:6px 0 0; font-weight:600; }
   .fd-more { margin-top:10px; }
   .fd-more summary { cursor:pointer; font-weight:700; color:var(--accent); }
+  .fd-alert { display:flex; align-items:center; gap:10px; justify-content:space-between; padding:10px 12px; margin:0 0 10px; border:1px solid var(--line); border-radius:10px; font-size:14px; }
+  .fd-alert .btn { flex:none; }
+  .fd-card .track-row .btn + .btn { margin-left:6px; }
+  .fol-card { margin-top:10px; }
   .fan-top { margin:4px 0 14px; }
   .find-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
   .find-lbl { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; opacity:.7; margin:2px 0 6px; }
@@ -1381,6 +1385,7 @@ function publishCard(silent) {
       delete P.publishFail;
       localStorage.setItem('profiles_v1', JSON.stringify(P));   // direct write: avoid save()'s republish loop
       if (hadFail) publishFailRefresh();
+      if (!P.followKey && !P.followKeyTaken) followKeyMake();   // the phone that publishes owns the follower count
       if (!silent) { alert('✅ Card published — give the track your link code: ' + P.shortCode); nav('card'); }
     });
   }).catch(function (e) {
@@ -1401,6 +1406,7 @@ function removePublished(db, p) {
   return db.ref('profiles/' + p.profileId + '/card').remove().then(function () {
     // Cheers go too; the rules allow removing them only once the card is gone.
     db.ref('cheers/' + p.profileId).remove().catch(function () {});
+    db.ref('driverFollow/' + p.profileId).remove().catch(function () {});
     var ps = pushState(); if (ps && ps.sid) db.ref('pushSubs/' + p.profileId + '/' + ps.sid).remove().catch(function () {});
     if (p.shortCode) return db.ref('profiles_short/' + p.shortCode).remove();
   });
@@ -2028,6 +2034,7 @@ function renderHome() {
   h += '<div class="pub-fail-slot">' + publishFailHtml() + '</div>' + notLiveHtml();
   h += '<div id="liveToday">' + liveHtml() + '</div>';
   h += '<div id="cheersHome">' + cheersHtml() + '</div>';
+  h += '<div id="followersHome">' + followersHtml() + '</div>';
   h += finishCardHtml();
   h += '<div id="tracksHome">' + tracksHomeHtml() + '</div>';
   h += '<div id="followFeed" style="margin-top:16px">' + followFeedHtml() + '</div>';
@@ -2042,6 +2049,7 @@ function renderHome() {
     + '<p class="dv-help-links"><a href="/drivers/guides/" target="_blank" rel="noopener">How Driven works</a> · <a href="/drivers/#find" target="_blank" rel="noopener">Find a driver\'s page</a></p>';
   page.innerHTML = h;
   if (CHEERS.pid !== P.profileId) autoCheers();   // another ride or driver on this phone
+  if (FOLLOWERS.pid !== P.profileId) autoFollowers();
 }
 
 /* ---------- Driven pass ("My Driven pass") ----------
@@ -3038,7 +3046,7 @@ function resultsToast(msg) {
   document.body.appendChild(t);
   setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 4000);
 }
-document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { autoPullResults(); autoLive(); autoCheers(); pushSync(); followSync(); if (P && P.publishFail) checkPublishedFresh(); goLiveNow(); } });
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { autoPullResults(); autoLive(); autoCheers(); autoFollowers(); pushSync(); followSync(); dfolSync(); if (P && P.publishFail) checkPublishedFresh(); goLiveNow(); } });
 
 /* ---------- Racing today (2026-11-17) ----------
    A RaceDay track that has signed this driver in today (card linked at sign-up) posts the
@@ -3199,6 +3207,8 @@ function dfolState() {
   if (!s || typeof s !== 'object') s = {};
   if (!Array.isArray(s.list)) s.list = [];
   if (!s.card || typeof s.card !== 'object') s.card = {};
+  if (!s.reg || typeof s.reg !== 'object') s.reg = {};
+  if (!s.mute || typeof s.mute !== 'object') s.mute = {};
   s.list = s.list.filter(function (d) { return d && /^prof_[a-z0-9]{4,40}$/i.test(d.pid || '') && /^[A-Z0-9]{6,16}$/.test(d.code || ''); }).slice(0, DFOL_MAX);
   return s;
 }
@@ -3236,6 +3246,7 @@ function followDriverCode(raw, quiet) {
       DFEED.msg = 'Following ' + card.name.slice(0, 40) + '.';
       sendUsage('driven-follow-driver', { features: fanMode() ? 'fan' : 'driver' });
       DFEED.at = 0;
+      dfolRegister([pid], true);   // counts for the driver; alerts on by default (asks this phone once)
       return true;
     });
   }).catch(function (e) {
@@ -3252,9 +3263,145 @@ function unfollowDriver(pid) {
   var s = dfolState();
   s.list = s.list.filter(function (d) { return d.pid !== pid; });
   delete s.card[pid];
+  delete s.reg[pid]; delete s.mute[pid];
   dfolSave(s);
   DFEED.items = DFEED.items.filter(function (it) { return it.pid !== pid; });
   dfolRerender();
+  ensureFirebase().then(function () { return firebase.database().ref('driverFollow/' + pid + '/' + dfolFid()).remove(); }).catch(function () {});
+}
+/* ---------- Follow alerts + the driver's follower count (2026-12-23, phases 2 + 3) ----------
+   Each followed driver gets one entry from this phone at driverFollow/<pid>/<fid> (fid = dfolFid(), a random
+   id kept on this phone; the server reads it, nobody else can). With alerts on it carries this phone's Web
+   Push subscription, and functions/lib/driverFollow.js sends "racing tonight" (once a night, after the
+   track's lineup confirms it) and "results are in" (one alert per track night, never 10 PM-8 AM). Josh:
+   alerts are on by default, so following asks for notifications once; a driver can be muted in Manage.
+   The same entries are the driver's follower count, which only the driver's own phone can read
+   (followerCount/<P.followKey>). dv_follow_drivers keeps reg = {pid: 'a' (alerts) | 'c' (count only)},
+   mute = {pid: 1} and sid (the subscription last saved). */
+function dfolFid() {
+  var f = localStorage.getItem('dv_fid');
+  if (!/^[a-z0-9]{16,40}$/.test(f || '')) {
+    var a = new Uint8Array(12); crypto.getRandomValues(a);
+    f = Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    try { localStorage.setItem('dv_fid', f); } catch (e) {}
+  }
+  return f;
+}
+function dfolAlertsOn() { return pushCan() && Notification.permission === 'granted'; }
+// Saves this phone's entry for each driver: with the subscription when alerts are on (and the driver isn't
+// muted), otherwise count only. ask = a tap just followed someone: ask for notifications if never asked.
+function dfolRegister(pids, ask, haveSub) {
+  if (!pids.length) return Promise.resolve();
+  var getSub = haveSub ? Promise.resolve(haveSub) : !pushCan() ? Promise.resolve(null)
+    : dfolAlertsOn() || (ask && Notification.permission === 'default') ? followPushSub(!!ask).catch(function () { return null; })
+    : Promise.resolve(null);
+  return getSub.then(function (sub) {
+    var row = null;
+    if (sub) { var j = sub.toJSON ? sub.toJSON() : sub, keys = j.keys || {}; row = { e: j.endpoint, k: keys.p256dh || bytesTo64(sub.getKey('p256dh')), a: keys.auth || bytesTo64(sub.getKey('auth')) }; }
+    return Promise.all([row ? pushSid(row.e) : Promise.resolve(''), ensureFirebase()]).then(function (r) {
+      var sid = r[0], db = firebase.database(), fid = dfolFid(), s0 = dfolState();
+      return Promise.all(pids.map(function (pid) {
+        var alerts = !!row && !s0.mute[pid];
+        var v = Object.assign({ at: firebase.database.ServerValue.TIMESTAMP }, alerts ? row : {});
+        return db.ref('driverFollow/' + pid + '/' + fid).set(v).then(function () { return [pid, alerts ? 'a' : 'c']; }, function () { return null; });
+      })).then(function (done) {
+        var s = dfolState();
+        done.forEach(function (d) { if (d && s.list.some(function (x) { return x.pid === d[0]; })) s.reg[d[0]] = d[1]; });
+        if (row) s.sid = sid;
+        dfolSave(s);
+        dfolRerender();
+      });
+    });
+  }).catch(function () {});
+}
+function dfolTurnOnAlerts() {
+  var s = dfolState();
+  if (!s.list.length || DFEED.alertBusy) return;
+  DFEED.alertBusy = true; DFEED.alertMsg = ''; dfolRerender();
+  followPushSub(true).then(function (sub) {
+    return dfolRegister(s.list.map(function (d) { return d.pid; }), false, sub).then(function () { DFEED.alertMsg = 'on'; sendUsage('driven-alerts', { features: 'follow-alerts:on' }); });
+  }).catch(function (e) { DFEED.alertMsg = followMsgFor(e); })
+    .then(function () { DFEED.alertBusy = false; dfolRerender(); });
+}
+function dfolToggleMute(pid) {
+  var s = dfolState();
+  if (s.mute[pid]) delete s.mute[pid]; else s.mute[pid] = 1;
+  dfolSave(s);
+  dfolRerender();
+  dfolRegister([pid], false);
+}
+// On open / back to the screen: drivers followed before this existed (or on a new subscription, or after
+// notifications were allowed or blocked in the phone's settings) are saved again.
+function dfolSync() {
+  var s = dfolState();
+  if (!s.list.length || !window.crypto || !crypto.subtle) return;
+  var on = dfolAlertsOn();
+  var subP = on ? navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) { return sub ? pushSid(sub.endpoint) : ''; }).catch(function () { return ''; }) : Promise.resolve('');
+  subP.then(function (sid) {
+    var want = function (pid) { return on && sid && !s.mute[pid] ? 'a' : 'c'; };
+    var redo = s.list.map(function (d) { return d.pid; }).filter(function (pid) { return s.reg[pid] !== want(pid) || (want(pid) === 'a' && s.sid !== sid); });
+    if (redo.length) dfolRegister(redo, false);
+  });
+}
+function dfolAlertRowHtml() {
+  var s = dfolState();
+  if (!s.list.length) return '';
+  var m = DFEED.alertMsg;
+  if (dfolAlertsOn() && m !== 'on') return '';
+  if (m === 'on') return '<p class="sub fd-alert-ok" style="margin:0 0 10px">Alerts are on. You\'ll hear when they race and when results are in.</p>';
+  if (m === 'blocked' || (pushCan() && Notification.permission === 'denied')) return '<p class="sub" style="margin:0 0 10px">Notifications are blocked for Driven. Turn them on in your phone\'s settings to get alerts.</p>';
+  if (m === 'homescreen' || (dvIsIOS() && !dvStandalone())) return '<p class="sub" style="margin:0 0 10px">To get alerts when they race on iPhone, put Driven on your home screen first (Share, then Add to Home Screen) and open it from there.</p>';
+  if (!pushCan()) return '';
+  return '<div class="fd-alert"><span>Get an alert when they race and when results are in.</span>'
+    + '<button class="btn btn-sm btn-go" type="button" onclick="dfolTurnOnAlerts()"' + (DFEED.alertBusy ? ' disabled' : '') + '>Turn on alerts</button></div>'
+    + (m === 'failed' ? '<p class="sub" style="margin:0 0 10px">Couldn\'t turn on alerts. Try again.</p>' : '');
+}
+// ---- the driver's own follower count (only this phone can read it)
+var FOLLOWERS = { pid: '', n: 0, loaded: false };
+// Made right after this phone publishes the card (never on a restore or on open), create-only.
+function followKeyMake() {
+  if (!P || !P.profileId || !P.publishedAt || P.followKey || P.followKeyTaken || !window.crypto || !crypto.getRandomValues) return Promise.resolve('');
+  var pid = P.profileId;
+  return ensureFirebase().then(function () {
+    var db = firebase.database();
+    var a = new Uint8Array(16); crypto.getRandomValues(a);
+    var key = Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    // Create-only: a card published from another phone may already have one (then that phone shows the count).
+    return db.ref('followKey/' + pid).set(key).then(function () { return key; }, function () { return ''; }).then(function (k) {
+      if (!P || P.profileId !== pid) return '';
+      if (k) P.followKey = k; else P.followKeyTaken = true;
+      // Straight to storage: the key isn't on the card, so there's nothing to republish.
+      try { localStorage.setItem('profiles_v1', JSON.stringify(P)); } catch (e) {}
+      if (k) followersPull();
+      return k;
+    });
+  }).catch(function () { return ''; });
+}
+function followersPull() {
+  if (!P || !P.profileId || !P.publishedAt || !P.followKey) return Promise.resolve(false);
+  var pid = P.profileId, key = P.followKey;
+  return ensureFirebase().then(function () {
+    return firebase.database().ref('followerCount/' + key).once('value').then(function (snap) {
+      if (!P || P.profileId !== pid) return false;
+      var v = snap.val();
+      FOLLOWERS = { pid: pid, n: v && typeof v.n === 'number' ? Math.max(0, Math.floor(v.n)) : 0, loaded: true };
+      var el = $id('followersHome'); if (el) el.innerHTML = followersHtml();
+      return true;
+    });
+  }).catch(function () { return false; });
+}
+var followersAsked = { pid: '', at: 0 };
+function autoFollowers() {
+  if (!P || !P.publishedAt || (followersAsked.pid === P.profileId && Date.now() - followersAsked.at < 20000)) return;
+  followersAsked = { pid: P.profileId, at: Date.now() };
+  followersPull();
+}
+function followersHtml() {
+  if (!P || !P.publishedAt || FOLLOWERS.pid !== P.profileId || !FOLLOWERS.loaded) return '';
+  var n = FOLLOWERS.n;
+  return '<div class="cheer-card fol-card"><div class="cheer-n">' + n + '</div><div class="cheer-body"><b>' + (n === 1 ? 'Follower' : 'Followers') + '</b>'
+    + '<span>' + (n ? 'They get an alert when you race and when your results are in. Only you can see this number.'
+      : 'Fans can follow you from your page and get an alert when you race. Only you can see this number.') + '</span></div></div>';
 }
 // Card changes worth a feed line: photo, number, sponsors, kart, hometown.
 function dfolCardSig(c) {
@@ -3425,11 +3572,13 @@ function followFeedHtml() {
   if (DFEED.manage) {
     h += s.list.map(function (d) {
       return '<div class="track-row"><div class="tn"><b>' + esc(d.name) + '</b>' + (d.num ? '<span>#' + esc(d.num) + '</span>' : '') + '</div>'
+        + (dfolAlertsOn() ? '<button class="btn btn-sm" type="button" onclick="dfolToggleMute(\'' + esc(d.pid) + '\')">' + (s.mute[d.pid] ? 'Alerts off' : 'Alerts on') + '</button>' : '')
         + '<button class="btn btn-sm" type="button" onclick="unfollowDriver(\'' + esc(d.pid) + '\')">Unfollow</button></div>';
     }).join('');
     h += '<div class="slbl" style="margin-top:12px">Follow another driver</div>' + dfolFindHtml();
     return h + '</div>';
   }
+  h += dfolAlertRowHtml();
   if (DFEED.loading && !DFEED.items.length) h += '<p class="empty">Loading…</p>';
   else if (!DFEED.items.length) h += '<p class="empty">Nothing new yet. Results show here when their tracks share them, and on race nights you\'ll see who\'s racing.</p>';
   else h += DFEED.items.map(dfolItemHtml).join('');
@@ -4002,7 +4151,7 @@ function alertsRowHtml(onHome) {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-23.v49';
+const APP_VERSION = '2026-12-23.v50';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
@@ -4116,8 +4265,10 @@ syncFromPublished().then(function (took) { if (!took) checkPublishedFresh(); goL
 offerSecureMove();
 autoLive();
 autoCheers();
+autoFollowers();
 pushSync();
 followSync();
+dfolSync();
 autoPullResults();
 </script>
 <!-- Cloudflare Web Analytics --><script>/* skipped on devices opted out at /me/ (the owner's own testing) and on local dev/test copies */try{if(localStorage.getItem('rd_dont_count')!=='1'&&!(/^(localhost|127\.0\.0\.1|\[::1\])$|\.(localhost|test)$/.test(location.hostname)&&localStorage.getItem('rd_count_local')!=='1')){var cfb=document.createElement('script');cfb.defer=true;cfb.src='https://static.cloudflareinsights.com/beacon.min.js';cfb.setAttribute('data-cf-beacon','{"token": "07e858325a984890a4f60c1cec1942bc"}');(document.body||document.head).appendChild(cfb);}}catch(e){}/* first visit: remember where this device first came from (rd_from = "<source> <landing path>"); the apps send it with their daily open row */try{if(!localStorage.getItem('rd_from')){var rdS=location.search,rdM=/[?&](?:from|utm_source)=([^&#]+)/.exec(rdS),rdH='',rdR;try{rdH=document.referrer?new URL(document.referrer).hostname.replace(/^(www|m|l|lm|mobile)\./,''):''}catch(e){}if(rdM)rdR=decodeURIComponent(rdM[1]);else if(/[?&]fbclid=/.test(rdS))rdR='facebook';else if(/[?&]gclid=/.test(rdS))rdR='google-ads';else if(!rdH)rdR='direct';else if(rdH===location.hostname)rdR='site';else rdR=/(^|\.)(facebook\.com|fb\.com|fb\.me)$/.test(rdH)?'facebook':/instagram\.com$/.test(rdH)?'instagram':/(^|\.)google\./.test(rdH)?'google':/(youtube\.com|youtu\.be)$/.test(rdH)?'youtube':/(linkedin\.com|lnkd\.in)$/.test(rdH)?'linkedin':/bing\.com$/.test(rdH)?'bing':/web\.app$/.test(rdH)?'shared-card':rdH;localStorage.setItem('rd_from',String(rdR).toLowerCase().replace(/[^a-z0-9.\-]/g,'').slice(0,30)+' '+location.pathname.slice(0,40))}}catch(e){}</script><!-- End Cloudflare Web Analytics -->

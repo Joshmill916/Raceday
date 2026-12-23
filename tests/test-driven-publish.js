@@ -189,7 +189,8 @@ const check = (name, ok, extra) => {
   const skipClaim = await page.evaluate(() => publishCard(true).then(() => window.__calls));
   check('no profiles_short/* read at all — P.shortCode short-circuits the whole claim loop',
     !skipClaim.some(c => c.path && c.path.startsWith('profiles_short/')), JSON.stringify(skipClaim));
-  check('only the card itself gets written', skipClaim.every(c => c.path === 'profiles/prof_shortcode00001/card'), JSON.stringify(skipClaim));
+  // plus, once, the private key for the driver's follower count (2026-12-23, create-only, never on the card)
+  check('only the card itself gets written (and the follower-count key once)', skipClaim.every(c => c.path === 'profiles/prof_shortcode00001/card' || (c.path === 'followKey/prof_shortcode00001' && /^[a-z0-9]{24,40}$/.test(c.v))), JSON.stringify(skipClaim));
 
   console.log('\n=== 5b. Share uses the card-picture link; View stays direct ===');
   const links = await page.evaluate(() => {

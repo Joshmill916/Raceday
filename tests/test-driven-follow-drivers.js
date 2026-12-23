@@ -39,7 +39,8 @@ async function stub(page) {
     const get = p => p.split('/').reduce((o, k) => (o == null ? undefined : o[k]), window.__db);
     window.firebase = { database: Object.assign(() => ({ ref: p => ({
       once: async () => ({ val: () => { const v = get(p); return v === undefined ? null : JSON.parse(JSON.stringify(v)); } }),
-      set: async () => { window.__writes.push(['set', p]); }, remove: async () => { window.__writes.push(['remove', p]); },
+      set: async v => { window.__writes.push(['set', p, v]); if (/^(followKey|driverFollow)\//.test(p)) { const ks = p.split('/'); let o = window.__db; ks.slice(0, -1).forEach(k => { o[k] = o[k] || {}; o = o[k]; }); o[ks[ks.length - 1]] = v; } },
+      remove: async () => { window.__writes.push(['remove', p]); },
       on: () => {}, off: () => {},
       orderByChild: f => ({ startAt: a => ({ endAt: () => ({ limitToFirst: n => ({ once: async () => {
         window.__queries = (window.__queries || []).concat([[p, f, n]]);
@@ -49,6 +50,9 @@ async function stub(page) {
       } }) }) }) })
     }) }), { ServerValue: { TIMESTAMP: 0 } }) };
     window.ensureFirebase = () => Promise.resolve();
+    // The same phone everywhere (CI's Chromium and a Mac's differ): push supported, notifications blocked.
+    if (!window.PushManager) window.PushManager = function () {};
+    if (window.Notification) { Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' }); Notification.requestPermission = () => Promise.resolve('denied'); }
     window.goLiveNow = () => {}; window.publishNow = () => {};
   }, DB);
 }
@@ -88,7 +92,11 @@ async function stub(page) {
   await page.waitForTimeout(300);
   const st = await page.evaluate(() => dfolState().list.map(d => d.code + ':' + d.name).join(','));
   check('codes and page links both follow (newest first)', st === 'DUSTYDAV:Dusty Davis,SMOTATER:Smo Tater', st);
-  check('following writes nothing to the database', await page.evaluate(() => !window.__writes.some(w => /follow|profiles\//i.test(w[1]))));
+  check('following writes only this phone\'s follow entry per driver (never the follow list itself)', await page.evaluate(() => {
+    const w = window.__writes.filter(x => x[0] === 'set'), fid = dfolFid();
+    return w.length === 2 && w.every(x => x[1] === 'driverFollow/prof_smotater01/' + fid || x[1] === 'driverFollow/prof_dustydav01/' + fid) && !window.__writes.some(x => /profiles\//.test(x[1]));
+  }));
+  check('no alerts allowed on this phone: the entry counts but carries no push address', await page.evaluate(() => window.__writes.every(x => !x[2] || !x[2].e) && dfolState().reg.prof_smotater01 === 'c'));
   await page.evaluate(() => loadDriverFeed(true)); await page.waitForTimeout(300);
   const feed = await page.evaluate(() => $id('followFeed').innerText);
   check('the feed shows who is racing today', /Racing today/i.test(feed) && /Smo Tater is racing at Victory Speedway/.test(feed), feed);
@@ -134,6 +142,56 @@ async function stub(page) {
   check('rules: the search list is server-only and readable only as a small query', rules.driverDir['.write'] === false && /limitToFirst <= 10/.test(rules.driverDir['.read']) && /orderByChild == 'k'/.test(rules.driverDir['.read']));
   check('rules: the card\'s find field is a link code or blank', /\^\(\[A-Z0-9\]\{6,16\}\)\?\$/.test(rules.profiles.$id.card.find['.validate']));
   await page.evaluate(() => nav('home'));
+
+  console.log('\n=== Follow alerts ===');
+  check('a phone with notifications blocked is told how to fix it', await page.evaluate(() => { DFEED.manage = false; dfolRerender(); return /Notifications are blocked/.test($id('followFeed').innerText) && /phone's settings/.test($id('followFeed').innerText); }));
+  check('a phone that hasn\'t been asked gets a Turn on alerts button', await page.evaluate(() => { Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'default' });
+    const t = followFeedHtml(); Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' }); return /Turn on alerts/.test(t) && /when they race/.test(t); }));
+  await page.evaluate(() => {
+    window.__fakeSub = { endpoint: 'https://push.example/abc', toJSON: () => ({ endpoint: 'https://push.example/abc', keys: { p256dh: 'pk', auth: 'au' } }) };
+    window.followPushSub = () => Promise.resolve(window.__fakeSub);
+    window.dfolAlertsOn = () => true;
+    window.__writes = [];
+    return dfolTurnOnAlerts();
+  });
+  await page.waitForTimeout(400);
+  check('Turn on alerts saves the push address for every followed driver', await page.evaluate(() => {
+    const w = window.__writes.filter(x => x[0] === 'set' && /^driverFollow\//.test(x[1]));
+    return w.length === dfolState().list.length && w.every(x => x[2].e === 'https://push.example/abc' && x[2].k === 'pk' && x[2].a === 'au') && Object.values(dfolState().reg).every(v => v === 'a');
+  }));
+  check('it says alerts are on', /Alerts are on/.test(await page.evaluate(() => $id('followFeed').innerText)));
+  await page.evaluate(() => { window.__writes = []; DFEED.manage = true; dfolRerender(); dfolToggleMute('prof_smotater01'); });
+  await page.waitForTimeout(300);
+  check('muting one driver keeps following (and counting) without alerts', await page.evaluate(() => {
+    const w = window.__writes.find(x => x[1] === 'driverFollow/prof_smotater01/' + dfolFid());
+    return !!w && !w[2].e && dfolState().mute.prof_smotater01 === 1 && dfolFollowing('prof_smotater01') && /Alerts off/.test($id('followFeed').innerText);
+  }));
+  await page.evaluate(() => { const s = dfolState(); s.reg = {}; dfolSave(s); window.__writes = []; dfolSync(); });
+  await page.waitForTimeout(400);
+  check('drivers followed before alerts existed are saved on the next open', await page.evaluate(() => window.__writes.filter(x => /^driverFollow\//.test(x[1])).length === dfolState().list.length));
+  await page.evaluate(() => { window.__writes = []; unfollowDriver('prof_dana000001'); });
+  await page.waitForTimeout(200);
+  check('unfollow removes this phone\'s entry', await page.evaluate(() => window.__writes.some(x => x[0] === 'remove' && x[1] === 'driverFollow/prof_dana000001/' + dfolFid())));
+  await page.evaluate(() => { DFEED.manage = false; dfolRerender(); });
+
+  console.log('\n=== Follower count (only the driver) ===');
+  check('opening Home never makes the key (only publishing does)', await page.evaluate(() => { delete P.followKey; delete P.followKeyTaken; window.__writes = []; FOLLOWERS = { pid: '', n: 0, loaded: false };
+    return followersPull().then(() => !P.followKey && !window.__writes.some(x => /^followKey/.test(x[1]))); }));
+  await page.evaluate(() => publishCard(true)); await page.waitForTimeout(300);
+  const fkey = await page.evaluate(() => P.followKey);
+  check('publishing makes a private key for the driver\'s count', /^[a-z0-9]{24,40}$/.test(fkey || '') && await page.evaluate(k => window.__db.followKey.prof_mine000001 === k, fkey));
+  await page.evaluate(k => { window.__db.followerCount = { [k]: { n: 4, at: 1 } }; FOLLOWERS = { pid: '', n: 0, loaded: false }; nav('home'); return followersPull(); }, fkey);
+  await page.waitForTimeout(200);
+  check('Home shows the count, saying only they can see it', await page.evaluate(() => /4\s*Followers/i.test($id('followersHome').innerText) && /Only you can see this number/.test($id('followersHome').innerText)));
+  check('the count is never on the public card', await page.evaluate(() => !/follow/i.test(Object.keys(cardPayload()).join(','))));
+  check('a key already made on another phone is never overwritten', await page.evaluate(() => { delete P.followKey; const set0 = firebase.database; let tried = false;
+    window.firebase.database = Object.assign(() => ({ ref: p => ({ set: () => { tried = true; return Promise.reject(new Error('PERMISSION_DENIED')); }, once: async () => ({ val: () => null }) }) }), set0);
+    return followKeyMake().then(() => { window.firebase.database = set0; return tried && P.followKeyTaken === true && !P.followKey; }); }));
+  check('rules: follow entries are server-read only, the key is create-only, the count reads only by key',
+    rules.driverFollow.$pid['.read'] === false && /\$fid\.matches/.test(rules.driverFollow.$pid.$fid['.write']) && /card'\)\.exists\(\)/.test(rules.driverFollow.$pid.$fid['.write'])
+    && /!data\.exists\(\)/.test(rules.followKey.$pid['.write']) && rules.followKey.$pid['.read'] === false
+    && rules.followerCount.$key['.write'] === false && /\$key\.matches/.test(rules.followerCount.$key['.read']) && !rules.followerCount['.read']
+    && rules.driverAlertState['.read'] === false && rules.driverAlertState['.write'] === false);
 
   console.log('\n=== Fan mode ===');
   const fan = await ctx.newPage();
