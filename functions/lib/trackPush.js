@@ -7,8 +7,10 @@
 //   trackDir/<dirId> = {name, at}                 the list Driven shows; written ONLY here (rules: write false)
 //   trackFollow/<dirId>/<sid> = {e,k,a,at}        a phone's Web Push subscription (Driven writes it)
 //   trackAlertState/<dirId> = {lastAt, sentAt}    the newest note already sent (server only)
-// dirId = the first 16 hex of SHA-256("rd-track:" + room), so the list never shows room codes.
-// Driven works out the same id from a room it raced at (auto-follow).
+// dirId = the first 16 hex of SHA-256("rd-track:" + key), key = the track's own id (track.id, the same
+// in every sync room the track ever makes; some tracks start a new room each night), or the room code
+// for an old room without one. The list never shows room codes. Driven works out the same id from a
+// room it raced at (reads tracks/<room>/track, auto-follow).
 //
 // A track is listed when it has a name, isn't a demo room (code starting DEMO or settings.demoRoom),
 // and its admin hasn't turned off "List this track on Driven" (settings.drivenList === false).
@@ -23,6 +25,10 @@ const MAX_FOLLOWERS = 5000;
 
 function dirId(room) {
   return crypto.createHash('sha256').update('rd-track:' + String(room)).digest('hex').slice(0, 16);
+}
+function trackKey(room, track) {
+  const id = track && typeof track.id === 'string' ? track.id : '';
+  return /^track_[a-z0-9]{4,30}$/.test(id) ? id : String(room);
 }
 function parse(v) {
   if (v == null) return null;
@@ -60,7 +66,7 @@ async function onTrackWrite({ db, send, room, now }) {
     db.ref('tracks/' + room + '/track').once('value')
   ]);
   const settings = parse(sSnap.val()), track = parse(tSnap.val());
-  const id = dirId(room);
+  const id = dirId(trackKey(room, track));
   const dirRef = db.ref('trackDir/' + id);
   if (!listed(room, settings, track)) {
     const had = (await dirRef.once('value')).val();
@@ -97,4 +103,4 @@ async function onTrackWrite({ db, send, room, now }) {
   return ok ? 'sent' : 'no-followers';
 }
 
-module.exports = { NOTE_MAX_AGE, DIR_REFRESH, dirId, parse, trackName, listed, newestNote, message, onTrackWrite };
+module.exports = { NOTE_MAX_AGE, DIR_REFRESH, dirId, trackKey, parse, trackName, listed, newestNote, message, onTrackWrite };

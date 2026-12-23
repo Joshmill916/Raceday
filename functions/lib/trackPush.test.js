@@ -37,6 +37,19 @@ const sub = e => ({ e, k: 'p256', a: 'auth', at: NOW - 1000 });
   ok('a track with no name is not listed', !tp.listed(room, {}, { name: '  ' }));
   ok('a named track is listed by default', tp.listed(room, {}, { name: 'X' }));
 
+  ok('the track id is the key, the room only when there is none', tp.trackKey('ROOMA', { id: 'track_sm76hpffb4p4' }) === 'track_sm76hpffb4p4' && tp.trackKey('ROOMA', {}) === 'ROOMA' && tp.trackKey('ROOMA', { id: 'bad id' }) === 'ROOMA');
+  {
+    const tj = JSON.stringify({ id: 'track_abc12345', name: 'Night Track' });
+    const note = { text: 'Gates open at 5', at: NOW - 1000 };
+    const db = fakeDb({ tracks: { NIGHT1: { settings: settings({}), track: tj }, NIGHT2: { settings: settings({ raceNotes: [note] }), track: tj } },
+      trackFollow: { [tp.dirId('track_abc12345')]: { a1: sub('https://push/a') } } });
+    await tp.onTrackWrite({ db, send: sender(), room: 'NIGHT1', now: NOW });
+    const send = sender();
+    await tp.onTrackWrite({ db, send, room: 'NIGHT2', now: NOW });
+    ok('a track with a new room each night is listed once', Object.keys(db.data.trackDir).length === 1 && !!db.data.trackDir[tp.dirId('track_abc12345')]);
+    ok('followers get notes from the new room', send.sent.length === 1 && send.sent[0].body === 'Gates open at 5');
+  }
+
   console.log('=== directory ===');
   {
     const db = fakeDb({ tracks: { [room]: { settings: settings({}), track: track('Victory  Speedway ') } } });

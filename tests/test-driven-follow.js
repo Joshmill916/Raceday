@@ -34,10 +34,11 @@ const check = (name, ok, extra) => {
   await page.route(/firebaseio\.com|gstatic\.com|cloudfunctions\.net|cloudflareinsights|script\.google\.com/, r => r.abort());
   await page.goto(`http://localhost:${PORT}/driven/index.html`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(300);
-  const ROOM = 'SPEEDWAYX7Q', DIR = tp.dirId(ROOM), OTHER = tp.dirId('OTHERTRACK1');
+  const ROOM = 'SPEEDWAYX7Q', TID = 'track_vic12345', DIR = tp.dirId(TID), OTHER = tp.dirId('OTHERTRACK1');
   // A fake database: trackDir has two tracks; writes are recorded.
   await page.evaluate(({ DIR, OTHER }) => {
-    window.__db = { trackDir: { [DIR]: { name: 'Victory Speedway', at: Date.now() }, [OTHER]: { name: 'Acme Kart Club', at: Date.now() } } };
+    window.__db = { trackDir: { [DIR]: { name: 'Victory Speedway', at: Date.now() }, [OTHER]: { name: 'Acme Kart Club', at: Date.now() } },
+      tracks: { SPEEDWAYX7Q: { track: JSON.stringify({ id: 'track_vic12345', name: 'Victory Speedway' }) } } };
     window.__writes = [];
     const get = p => p.split('/').reduce((o, k) => (o == null ? undefined : o[k]), window.__db);
     window.firebase = { database: Object.assign(() => ({ ref: p => ({
@@ -75,7 +76,7 @@ const check = (name, ok, extra) => {
   check('Unfollow removes it', await page.evaluate(id => !followState().dirs[id] && followState().off.indexOf(id) >= 0, OTHER));
 
   console.log('\n=== Followed for you ===');
-  check('Driven works out the same track id as the server', await page.evaluate(room => trackDirId(room), ROOM) === DIR);
+  check('Driven works out the same track id as the server', await page.evaluate(t => trackDirId(t), TID) === DIR);
   await page.evaluate(room => autoFollowLive([{ room }]), ROOM);
   await page.waitForTimeout(300);
   check('racing at a listed track follows it', await page.evaluate(id => { const d = followState().dirs[id]; return !!d && d.auto === true && d.name === 'Victory Speedway'; }, DIR));
