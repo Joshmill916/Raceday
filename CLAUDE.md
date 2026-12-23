@@ -219,7 +219,7 @@ profile that follows them across every RaceDay track they race at.
   map, in Driven and in RaceDay 2 (Josh 12/23). **Add a track** form (`/map/#add`) PUTs `trackSubmit/<id>` over REST (create-only,
   nobody reads, fields capped in rules; optional site / how to reach / note); review with `python3 tools/track-submissions.py`, add
   approved ones to `tools/tracks-extra.json` and rebuild. Driven + RaceDay 2 link "Add your track" there.
-  Driven's Link page "Find a track": same list joined with trackDir (search, Ovals / Road courses / Kart tracks / Rental karts, "Near me" by miles,
+  Driven's Link page "Find a track": same list joined with trackDir (search; type chips that combine — `FOLLOW.cats`, a track shows if it is ANY picked kind; state picker `FOLLOW.st`; after Near me a distance `FOLLOW.within`; Clear filters; tapping a name opens `/map/?t=<id>` on that track with a Directions link; "Near me" by miles,
   `dv_near` this phone only); RaceDay tracks get a badge + Follow. **Websites show ONLY for a track's official listing** (Josh: a
   track that buys RaceDay gets its website): RaceDay 2 Admin → Track identity → "Your track on the map" (`renderMapLink`, licensed
   only, `mapPaid()`) saves `S.settings.mapLink = {id, site}` and the license code at `trackLic/<room>` (staff write, read false);

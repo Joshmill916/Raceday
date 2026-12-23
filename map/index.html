@@ -314,7 +314,7 @@ a{color:inherit}
   function kindText(t){if(has(t,'rental'))return (t.indoor?'Indoor ':'')+'rental karts';var o=has(t,'oval'),r=has(t,'road');return (t.indoor?'Indoor ':'')+(o&&r?'Oval + road course':r?'Road course':'Oval')+(t.karts?' · karts':'')+(t.surface?' · '+(t.surface==='dirt'?'dirt':'paved'):'');}
   function color(t){if(rd(t))return '#ffd23f';if(has(t,'rental'))return '#2e9e5b';var o=has(t,'oval'),r=has(t,'road');return o&&r?'#7a4fd0':r?'#2f6fd6':'#c8551e';}
   function links(t){var r=rd(t),u=r&&safeSite(r.site);return (r?'<span class="rd">RaceDay</span>':'')+(u?'<a class="site" href="'+esc(u)+'" target="_blank" rel="noopener">Official website →</a>':'')+(r?'<a class="fol" href="/driven/?follow='+r.id+'">Follow in Driven →</a>':'');}
-  function popup(t){var r=rd(t),u=r&&safeSite(r.site);return '<b>'+esc(t.name)+'</b>'+esc(t.town?t.town+', ':'')+esc(t.state)+' &middot; '+esc(kindText(t))+(r?' &middot; <b>RaceDay</b>':'')+(u?'<br><a href="'+esc(u)+'" target="_blank" rel="noopener">Official website</a>':'')+(r?'<br><a href="/driven/?follow='+r.id+'">Follow in Driven</a>':'');}
+  function popup(t){var r=rd(t),u=r&&safeSite(r.site);return '<b>'+esc(t.name)+'</b>'+esc(t.town?t.town+', ':'')+esc(t.state)+' &middot; '+esc(kindText(t))+(r?' &middot; <b>RaceDay</b>':'')+(u?'<br><a href="'+esc(u)+'" target="_blank" rel="noopener">Official website</a>':'')+'<br><a href="https://www.google.com/maps/dir/?api=1&destination='+(+t.lat)+','+(+t.lng)+'" target="_blank" rel="noopener">Directions</a>'+(r?'<br><a href="/driven/?follow='+r.id+'">Follow in Driven</a>':'');}
   function match(t){
     if(st!=='ALL'&&t.state!==st)return false;
     if(cat==='rd'&&!rd(t))return false;
@@ -364,6 +364,11 @@ a{color:inherit}
       markers=tracks.map(function(t){return L.circleMarker([t.lat,t.lng],{radius:6,weight:1.5,color:'#fff',fillOpacity:.95,fillColor:color(t)}).bindTooltip(t.name).bindPopup(function(){return popup(t);});});
     } else { document.getElementById('map').style.display='none'; }
     render();
+    /* ?t=<track id> (Driven's Find a track: tap a track): open the map on that track. */
+    var tm=/[?&]t=([a-f0-9]{10})(&|$)/.exec(location.search),ti=-1;
+    if(tm)tracks.forEach(function(t,i){if(t.id===tm[1])ti=i;});
+    if(ti>=0&&map){map.setView([tracks[ti].lat,tracks[ti].lng],13);markers[ti].openPopup();
+      setTimeout(function(){document.getElementById('map').scrollIntoView({block:'center'});},50);}
     fetch('https://raceday-d32dd-default-rtdb.firebaseio.com/trackDir.json').then(function(r){return r.json();}).then(function(dir){
       if(!dir||typeof dir!=='object')return;
       Object.keys(dir).forEach(function(k){var v=dir[k];if(!/^[a-f0-9]{16}$/.test(k)||!v||typeof v.name!=='string')return;

@@ -1,7 +1,7 @@
 /* Driven service worker — installability + offline app shell.
    Network-first for the page so updates always flow when online;
    cache-first for icons/manifest. Mirrors /sw.js at repo root. */
-const CACHE = 'driven-v44';
+const CACHE = 'driven-v46';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-driven.png'];
 
 self.addEventListener('install', e => {
@@ -27,7 +27,9 @@ self.addEventListener('fetch', e => {
   }
   if (isDoc) {
     e.respondWith(
-      fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return r; })
+      // cache: 'no-cache' asks the server every time (GitHub Pages lets browsers reuse a page for 10 minutes)
+      // (a Request built from the page request keeps its redirect handling, so /driven → /driven/ still works).
+      fetch(new Request(req, { cache: 'no-cache' })).then(r => { if (r.ok && r.type === 'basic') { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); } return r; })
                 .catch(() => caches.match('./index.html').then(m => m || caches.match('./')))
     );
   } else {
