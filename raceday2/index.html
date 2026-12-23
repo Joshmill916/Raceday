@@ -248,7 +248,9 @@ img { max-width:100%; }
 .note-warn  { background:var(--flag-amber-bg); border-color:#4a3a15; color:var(--flag-amber-ink); }
 .note-err   { background:var(--pit-red-bg);    border-color:#4d2320; color:var(--pit-red-ink); }
 .note-ok    { background:var(--flag-green-bg); border-color:#1d4630; color:var(--flag-green-ink); }
-.scan-filled { box-shadow:0 0 0 3px var(--plate) !important; transition:box-shadow .3s; }   /* name/number just filled from a Driven scan */
+.scan-filled { box-shadow:0 0 0 3px var(--plate) !important; transition:box-shadow .3s; }
+.dv-scan-row { margin-bottom:14px; padding-bottom:14px; border-bottom:1px solid var(--line, rgba(255,255,255,.12)); }
+.dv-scan-q { font-size:14px; margin-bottom:8px; }   /* name/number just filled from a Driven scan */
 .banner { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:0 0 14px; }
 .banner .btn { margin-left:auto; }
 
@@ -870,7 +872,7 @@ const GARAGE_KEY = 'rd_garage_v2';
 const ACTIVE_TRACK_KEY = 'rd_active_track_v2';
 // Reported with every usage row and crash. The part after the dot MUST match this app's
 // sw.js CACHE number (tests/test-app-version.js) — bump both together on each release.
-const APP_VERSION = '2026-11-25.v47';
+const APP_VERSION = '2026-12-23.v48';
 const LEGAL_VERSION = '2026-06';   // bump when Terms / Privacy wording changes, so acceptances are versioned
 const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 const FIREBASE_CONFIG = {
@@ -2167,6 +2169,10 @@ function parseDrivenCode(text) {
   const m = t.match(/^RDPROFILE:(prof_[a-z0-9]{6,20})$/i);
   if (m) return m[1].toLowerCase();
   if (/^[A-Z0-9]{6,14}$/i.test(t)) return t.toUpperCase();   // a printed short link code
+  // Driven's race pass QR is the driver's picture link: raceday-d32dd.web.app/d/CODE (or the
+  // public page victoryraceday.com/d/?CODE). Only those two hosts, only an /d/ path.
+  const u = t.match(/^https:\/\/(raceday-d32dd\.web\.app|(?:www\.)?victoryraceday\.com)\/d\/?\??([A-Z0-9]{6,14})\/?(?:[?#].*)?$/i);
+  if (u) return u[2].toUpperCase();
   return null;
 }
 function scanMsg(t) { const el = document.getElementById('scanMsg'); if (el) el.textContent = t; }
@@ -4882,6 +4888,8 @@ function renderSignup() {
     + (blocked ? '<div class="note note-err" style="margin-bottom:14px">' + esc(entryBlockedMsg()) + '</div>' : '')
     + preregCheckinMarkup()
     + '<div class="card">'
+    +   '<div class="dv-scan-row"><div class="dv-scan-q"><b>Have a Driven card?</b> Scan it — the name, number and card fill in.</div>'
+    +     '<button class="btn btn-primary btn-block" type="button" onclick="openDrivenScan()">📷 Scan Driven QR</button></div>'
     +   '<div id="scanNote" style="display:none;margin-bottom:12px"></div>'
     +   '<div class="field"><label for="dName">Driver name</label>'
     +     '<input id="dName" class="input-lg" type="text" placeholder="Full name" autocomplete="off" maxlength="40" '
@@ -4891,11 +4899,10 @@ function renderSignup() {
     +     '<input id="dNum" class="input-lg" type="text" placeholder="e.g. 47 or 12A" maxlength="5" '
     +     'autocomplete="off" autocapitalize="characters" oninput="signupTyped()"></div>'
     +   '<div class="field"><label>Classes tonight</label><div class="chips" id="chips"></div></div>'
-    +   '<details style="margin-bottom:14px"><summary class="tiny" style="cursor:pointer;padding:6px 0">＋ Driven link code (optional)</summary>'
+    +   '<details style="margin-bottom:14px"><summary class="tiny" style="cursor:pointer;padding:6px 0">＋ No QR handy? Type a Driven link code</summary>'
     +     '<div style="margin-top:8px"><input id="dProfCode" type="text" placeholder="e.g. K7Q2M4XN" maxlength="24" '
     +     'autocomplete="off" autocapitalize="characters">'
-    +     '<p class="tiny" style="margin-top:5px">From your <a href="' + DRIVEN_URL + '" target="_blank" rel="noopener">Driven app</a> — pulls your card and career stats onto the lineup.</p>'
-    +     '<button class="btn btn-sm" type="button" onclick="openDrivenScan()" style="margin-top:8px">📷 Scan Driven QR</button></div></details>'
+    +     '<p class="tiny" style="margin-top:5px">From your <a href="' + DRIVEN_URL + '" target="_blank" rel="noopener">Driven app</a> — pulls your card and career stats onto the lineup.</p></div></details>'
     +   '<div id="consentRow" style="display:none;margin:4px 0 12px">'
     +     '<label class="check"><input type="checkbox" id="consentChk" onchange="document.getElementById(\'e2\').style.display=\'none\'">'
     +     '<span>I agree to the <a onclick="openDoc(\'terms\')">Terms of Service</a> and <a onclick="openDoc(\'privacy\')">Privacy Policy</a>, and confirm my information is correct.</span></label></div>'

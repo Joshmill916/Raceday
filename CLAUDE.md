@@ -201,6 +201,11 @@ profile that follows them across every RaceDay track they race at.
   none 10 PM-8 AM Eastern, first name + count only (`functions/lib/cheerPush.js`, state at `pushState/<pid>`, server-only).
   iPhone needs Driven on the home screen first. sw.js shows the push. **Needs `firebase deploy --only database,functions`.**
   Guards: `tests/test-driven-cheer-alerts.js` + `functions/lib/cheerPush.test.js`
+- **Race pass + scan first** (2026-12-23): a live card's Home has "My race pass" (`raceBtnHtml`/`openRacePass`): full screen, white,
+  name/number/link code + QR of `shareCardUrl()`, screen kept awake (Wake Lock), counted `driven-race-pass`. RaceDay 2's sign-up shows
+  "Have a Driven card? Scan Driven QR" at the top of the form (typing a code is the folded option); `parseDrivenCode()` also reads
+  `https://raceday-d32dd.web.app/d/CODE` and `victoryraceday.com/d/?CODE`, no other host. Why: a track announced its own app with
+  driver profiles; the scan was hidden. Guard: `tests/test-driven-race-pass.js`
 - **Add to home screen** (2026-11-09): Home + Settings card (`installCardHtml`). Android/Chrome fires the saved
   `beforeinstallprompt`; iPhone shows Share → Add to Home Screen steps. Hidden when standalone; "Not now" hides it on
   Home only (`dv_install_hide`). Guard: `tests/test-driven-install.js`
