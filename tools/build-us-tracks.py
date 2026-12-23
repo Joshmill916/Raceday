@@ -29,7 +29,7 @@ EXTRA = sys.argv[4] if len(sys.argv) > 4 else None
 NAMES = sys.argv[5:]   # one or more name-search Overpass results
 els = json.load(open(OSM))['elements']
 
-SKIP_NAME = re.compile(r"\b(drag|dragway|dragstrip|drag strip|drag racing|pad|motocross|mx|supercross|r/?c|rc car|radio control|proving|test track|"
+SKIP_NAME = re.compile(r"\b(drag|dragways?|dragstrips?|drag strip|drag racing|pad|motocross|mx|supercross|r/?c|rc car|radio control|proving|test track|"
                        r"test course|skid ?pad|autocross|parking|paddock|pit|pits|pit lane|pitlane|service road|"
                        r"putt|golf|bumper|slot car|turn \d+|corner|"
                        r"esses|hairpin|straight(away)?|chicane|bridge|tunnel|bend|carousel|kink)\b", re.I)

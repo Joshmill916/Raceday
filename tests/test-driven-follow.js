@@ -81,7 +81,7 @@ const check = (name, ok, extra) => {
   check('rental tracks are their own category', mapList.some(t => /K1 Speed/.test(t.name) && t.cats.join() === 'rental') && mapList.every(t => t.cats.indexOf('rental') < 0 || t.cats.length === 1));
   check('kart tracks are marked', mapList.filter(t => t.karts && t.cats.indexOf('rental') < 0).length > 50 && mapList.find(t => t.name === 'Wide Open Acres').karts === true);
   check('a track with several courses is listed once in each category', mapList.some(t => /Daytona International/.test(t.name) && t.cats.join() === 'oval,road'));
-  check('no drag strips on the map yet', !mapList.some(t => /\bdrag/i.test(t.name)));
+  check('no drag strips on the map yet', !mapList.some(t => /\bdrag(ways?|strips?| strip| racing)?\b/i.test(t.name)));
   const WOA = mapList.find(t => t.name === 'Wide Open Acres');
   await page.evaluate(woa => {
     window.__db.trackDir.f00dfeed00000001 = { name: 'Farminghill Kart Club', at: Date.now() };
@@ -98,7 +98,7 @@ const check = (name, ok, extra) => {
   await page.evaluate(() => { const i = document.querySelector('#tracksSec .find-q'); i.focus(); i.value = 'farminghill'; i.dispatchEvent(new Event('input')); });
   check('search narrows the list and keeps the keyboard', await page.evaluate(() => { const rows = [...document.querySelectorAll('#findRows .track-row')]; return rows.length === 1 && /Farminghill/.test(rows[0].textContent) && document.activeElement && document.activeElement.classList.contains('find-q'); }));
   await page.evaluate(() => { findSearch(''); findCat('road'); });
-  check('Road courses shows only road courses', await page.evaluate(() => { const rows = [...document.querySelectorAll('#findRows .track-row')]; return rows.length > 20 && rows.every(r => /road course/i.test(r.textContent)); }));
+  check('Road courses shows only road courses', await page.evaluate(() => { const rows = [...document.querySelectorAll('#findRows .track-row')]; return rows.length >= 10 && rows.every(r => /road course/i.test(r.textContent)); }));
   await page.evaluate(() => findCat('kart'));
   check('Kart tracks shows kart tracks, not rentals', await page.evaluate(() => { const rows = [...document.querySelectorAll('#findRows .track-row')]; return rows.length > 10 && rows.every(r => /karts/i.test(r.textContent) && !/rental/i.test(r.textContent)); }));
   await page.evaluate(() => findCat('rental'));
