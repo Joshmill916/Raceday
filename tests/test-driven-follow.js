@@ -174,6 +174,8 @@ const check = (name, ok, extra) => {
   check('RaceDay 2 has the "Send race notes … on Driven" switch', /function drivenListHtml\(\)/.test(html) && /S\.settings\.drivenList = false/.test(html));
   check('RaceDay 2 has "Your track on the map" for licensed tracks', /function renderMapLink\(\)/.test(html) && /trackLic\//.test(html) && /function mapPaid\(\)/.test(html));
 
+  const dv = fs.readFileSync(path.join(ROOT, 'driven/index.html'), 'utf8');
+  check('Driven reloads itself after an update when the phone comes back to it', /controllerchange/.test(dv) && /r\.update\(\)/.test(dv) && /location\.reload\(\)/.test(dv));
   check('no page errors', errors.length === 0, errors.join(' | '));
   console.log(`\n==== ${pass} passed, ${fail} failed ====`);
   await browser.close(); server.close();

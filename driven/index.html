@@ -26,7 +26,15 @@
   if (!has) location.replace('https://' + location.host + location.pathname + location.search + location.hash);
 })();
 </script>
-<script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script>
+<script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})
+/* Updates reach home-screen phones (2026-12-23): an iPhone keeps Driven in memory for days, so it never reloads.
+   Coming back to the app asks for a new version; when one takes over within a few seconds of coming back (nothing
+   typed yet), the page reloads once. Otherwise it reloads the next time the app comes back. */
+;(function(){var had=!!navigator.serviceWorker.controller,pending=false,back=Date.now();
+function busy(){var a=document.activeElement;return a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);}
+navigator.serviceWorker.addEventListener('controllerchange',function(){if(!had){had=true;return;}pending=true;if(document.visibilityState==='visible'&&Date.now()-back<8000&&!busy())location.reload();});
+document.addEventListener('visibilitychange',function(){if(document.visibilityState!=='visible')return;back=Date.now();if(pending&&!busy()){location.reload();return;}
+navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update();}).catch(function(){});});})();}</script>
 <style>
   /* Finish your card (Home + Card page) */
   .fc-bar { height: 8px; border-radius: 4px; background: rgba(127,127,127,.25); overflow: hidden; margin: 10px 0 12px; }
@@ -3620,7 +3628,7 @@ function alertsRowHtml(onHome) {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-23.v44';
+const APP_VERSION = '2026-12-23.v45';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
