@@ -214,6 +214,19 @@ try{if(typeof sw.getRegistration==='function')sw.getRegistration().then(function
   .rd-badge { display:inline-block !important; font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; background:#ffd23f; color:#111; border-radius:5px; padding:1px 5px; vertical-align:2px; }
   .find-q { width:100%; box-sizing:border-box; margin:10px 0 8px; font:inherit; font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:inherit; }
   .dev-tag { display:inline-block; font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; background:#ffd23f; color:#111; border-radius:5px; padding:1px 5px; vertical-align:1px; }
+  .fd-item { position:relative; padding:10px 0; border-top:1px solid var(--line); }
+  .fd-item:first-of-type { border-top:0; }
+  .fd-hd { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; opacity:.7; }
+  .fd-tx { font-size:16px; margin:2px 0; }
+  .fd-tx a { color:inherit; font-weight:700; }
+  .fd-sub { font-size:13px; opacity:.75; margin-bottom:6px; }
+  .fd-new { position:absolute; right:0; top:10px; font-size:11px; font-weight:800; background:var(--accent); color:#fff; border-radius:8px; padding:2px 6px; }
+  .fd-find { display:flex; gap:8px; }
+  .fd-find .find-q { flex:1; min-width:0; margin:0; }
+  .fd-msg { margin:6px 0 0; font-weight:600; }
+  .fd-more { margin-top:10px; }
+  .fd-more summary { cursor:pointer; font-weight:700; color:var(--accent); }
+  .fan-top { margin:4px 0 14px; }
   .find-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
   .find-lbl { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; opacity:.7; margin:2px 0 6px; }
   .find-lbl span { text-transform:none; letter-spacing:0; font-weight:400; }
@@ -498,6 +511,7 @@ try{if(typeof sw.getRegistration==='function')sw.getRegistration().then(function
     <button class="btn btn-go btn-block" id="obCreate" onclick="completeOnboarding()" style="margin-top:20px">Create my card</button>
     <p class="sub" id="obLive" style="margin-top:10px;text-align:center">Your card goes live on a page you can share, and you get the link code tracks use to find you. Your email never shows. You can hide your hometown or age any time in Settings.</p>
     <button class="btn btn-block" id="obCancel" onclick="closeAddDriver()" style="margin-top:8px;display:none">Cancel</button>
+    <button class="btn btn-block" id="obFan" onclick="startFan()" style="margin-top:10px">I don't race. I just want to follow drivers</button>
     <p class="sub" style="margin-top:16px;text-align:center">
       <a href="#" id="restoreLink" onclick="toggleRestore(event)" style="color:inherit;text-decoration:underline">Already have a profile? Restore it</a>
     </p>
@@ -801,12 +815,14 @@ function openAddDriver() {
   $id('obIntro').textContent = 'A separate profile for another racer on this phone. Their card, link code and results stay their own.';
   $id('obCreate').textContent = 'Create their profile';
   $id('obCancel').style.display = '';
+  if ($id('obFan')) $id('obFan').style.display = 'none';
   $id('restoreLink').textContent = 'Already has a profile? Add it with their link code';
   $id('restoreBox').style.display = 'none';
   $id('onboardModal').style.display = 'flex';
 }
 function closeAddDriver() {
   ADDING_DRIVER = false;
+  if ($id('obFan')) $id('obFan').style.display = '';
   $id('onboardModal').style.display = 'none';
 }
 
@@ -1502,6 +1518,8 @@ function completeOnboarding() {
   joinFamily();
   ADDING_DRIVER = false;
   $id('onboardModal').style.display = 'none';
+  $id('mainNav').style.display = '';
+  try { localStorage.removeItem('dv_fan'); } catch (e) {}
   P.goLive = true;   // they tapped "Create my card", which says it goes live: publish now, and keep trying
   save();
   nav('home');
@@ -2002,6 +2020,7 @@ function renderHome() {
   h += '<div id="cheersHome">' + cheersHtml() + '</div>';
   h += finishCardHtml();
   h += '<div id="tracksHome">' + tracksHomeHtml() + '</div>';
+  h += '<div id="followFeed" style="margin-top:16px">' + followFeedHtml() + '</div>';
   if (!P.linkedTracks.length) {
     h += '<div class="card" style="margin-top:16px"><h3>Link your first track</h3><p class="empty">Give your link code at RaceDay sign-up (or import results) to start building your record.</p>'
       + '<button class="btn btn-go btn-block" onclick="nav(\'link\')">' + icon('link') + ' Go to Link page</button></div>';
@@ -3146,6 +3165,253 @@ function liveHtml() {
   }).join('');
 }
 
+/* ---------- Follow drivers + Following feed (2026-12-23) ----------
+   Josh: follow drivers and see a feed. Anyone can follow a driver by link code (Find a driver, the
+   public page's Follow button → /driven/?followd=CODE, or a scanned pass link). The list lives on this
+   phone only (dv_follow_drivers), so nobody can see who follows whom; many drivers are kids. The feed is
+   built only from what drivers and tracks already publish: racing today (liveDriven, checked against the
+   track's own lineup), results tracks shared (profileTracks + results), and card changes (a new photo,
+   number or sponsor). No comments or messages, on purpose.
+   Fan mode (Josh: yes): someone who doesn't race uses Driven just to follow (dv_fan = '1', no card). */
+var DFOL_KEY = 'dv_follow_drivers', DFOL_MAX = 50;
+var DFEED = { items: [], at: 0, loading: false, msg: '', busy: false, seenBefore: null, manage: false };
+function fanMode() { return !P && localStorage.getItem('dv_fan') === '1'; }
+function dfolState() {
+  var s = null; try { s = JSON.parse(localStorage.getItem(DFOL_KEY) || 'null'); } catch (e) {}
+  if (!s || typeof s !== 'object') s = {};
+  if (!Array.isArray(s.list)) s.list = [];
+  if (!s.card || typeof s.card !== 'object') s.card = {};
+  s.list = s.list.filter(function (d) { return d && /^prof_[a-z0-9]{4,40}$/i.test(d.pid || '') && /^[A-Z0-9]{6,16}$/.test(d.code || ''); }).slice(0, DFOL_MAX);
+  return s;
+}
+function dfolSave(s) { try { localStorage.setItem(DFOL_KEY, JSON.stringify(s)); } catch (e) {} }
+// A link code from what someone typed or scanned: the code itself, or a driver page / picture link.
+function dfolCode(v) {
+  v = String(v || '').trim();
+  var m = v.match(/(?:victoryraceday\.com\/d\/\??|raceday-d32dd\.web\.app\/d\/)([A-Za-z0-9]{6,16})\b/);
+  if (m) return m[1].toUpperCase();
+  v = v.replace(/[\s-]/g, '').toUpperCase();
+  return /^[A-Z0-9]{6,16}$/.test(v) ? v : '';
+}
+function dfolMine() { var out = {}; pushIds().forEach(function (id) { out[id] = 1; }); return out; }
+function dfolFollowing(pid) { return dfolState().list.some(function (d) { return d.pid === pid; }); }
+function followDriverCode(raw, quiet) {
+  var code = dfolCode(raw);
+  if (!code) { DFEED.msg = 'That doesn\'t look like a link code. It\'s 8 letters and numbers, like K7Q2M4XN.'; dfolRerender(); return Promise.resolve(false); }
+  if (DFEED.busy) return Promise.resolve(false);
+  DFEED.busy = true; DFEED.msg = ''; dfolRerender();
+  return ensureFirebase().then(function () {
+    return firebase.database().ref('profiles_short/' + code).once('value');
+  }).then(function (snap) {
+    var pid = snap.val();
+    if (typeof pid !== 'string' || !/^prof_[a-z0-9]{4,40}$/i.test(pid)) throw new Error('nocode');
+    if (dfolMine()[pid]) throw new Error('mine');
+    return firebase.database().ref('profiles/' + pid + '/card').once('value').then(function (c) {
+      var card = c.val();
+      if (!card || typeof card.name !== 'string') throw new Error('nocode');
+      var s = dfolState();
+      if (s.list.some(function (d) { return d.pid === pid; })) { DFEED.msg = 'You already follow ' + card.name.slice(0, 40) + '.'; return true; }
+      if (s.list.length >= DFOL_MAX) { DFEED.msg = 'You can follow up to ' + DFOL_MAX + ' drivers.'; return false; }
+      s.list.unshift({ pid: pid, code: code, name: card.name.slice(0, 40), num: typeof card.num === 'string' ? card.num.slice(0, 8) : '', at: Date.now() });
+      s.card[pid] = dfolCardSig(card);   // what the card looked like when followed: only later changes show
+      dfolSave(s);
+      DFEED.msg = 'Following ' + card.name.slice(0, 40) + '.';
+      sendUsage('driven-follow-driver', { features: fanMode() ? 'fan' : 'driver' });
+      DFEED.at = 0;
+      return true;
+    });
+  }).catch(function (e) {
+    DFEED.msg = e && e.message === 'mine' ? 'That\'s a card on this phone.' : e && e.message === 'nocode' ? 'No driver has that link code. Check it and try again.' : 'Couldn\'t reach Driven. Check your connection and try again.';
+    return false;
+  }).then(function (ok) {
+    DFEED.busy = false;
+    if (ok) loadDriverFeed(true); else dfolRerender();
+    return ok;
+  });
+}
+function unfollowDriver(pid) {
+  var s = dfolState();
+  s.list = s.list.filter(function (d) { return d.pid !== pid; });
+  delete s.card[pid];
+  dfolSave(s);
+  DFEED.items = DFEED.items.filter(function (it) { return it.pid !== pid; });
+  dfolRerender();
+}
+// Card changes worth a feed line: photo, number, sponsors, kart, hometown.
+function dfolCardSig(c) {
+  c = c || {};
+  var h = function (v) { v = String(v || ''); var x = 0; for (var i = 0; i < v.length; i++) x = (x * 31 + v.charCodeAt(i)) | 0; return x; };
+  return { photo: h(c.photo), num: String(c.num || '').slice(0, 8), sponsors: String(c.sponsors || '').slice(0, 300), kart: String(c.kart || '').slice(0, 60) };
+}
+function dfolCardNews(old, now) {
+  if (!old || !now) return '';
+  var out = [];
+  if (old.photo !== now.photo && now.photo) out.push('a new photo');
+  if (old.num !== now.num && now.num) out.push('number ' + now.num);
+  if (old.sponsors !== now.sponsors && now.sponsors) out.push('sponsors: ' + now.sponsors.slice(0, 80));
+  if (old.kart !== now.kart && now.kart) out.push('ride: ' + now.kart);
+  return out.join(' · ');
+}
+function dfolDate(d) { var t = Date.parse(d + 'T12:00:00'); return isNaN(t) ? '' : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
+function dfolOrd(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+function loadDriverFeed(force) {
+  var s = dfolState();
+  if (!s.list.length) { DFEED.items = []; dfolRerender(); return Promise.resolve(); }
+  if (DFEED.loading) { if (force) DFEED.again = true; return Promise.resolve(); }   // a follow mid-load: run again after
+  if (!force && Date.now() - DFEED.at < 60000) return Promise.resolve();
+  DFEED.loading = true;
+  if (DFEED.seenBefore == null) DFEED.seenBefore = Number(localStorage.getItem('dv_follow_seen')) || 0;
+  var since = Date.now() - 120 * 86400000, cardNews = {};
+  return ensureFirebase().then(function () {
+    var db = firebase.database();
+    var get = function (p) { return db.ref(p).once('value').then(function (x) { return x.val(); }).catch(function () { return null; }); };
+    return Promise.all(s.list.slice(0, 30).map(function (d) {
+      return Promise.all([get('profiles/' + d.pid + '/card'), get('liveDriven/' + d.pid), get('profileTracks/' + d.pid)]).then(function (r) {
+        var card = r[0], live = r[1] || {}, tracks = r[2] || {}, items = [];
+        if (card && typeof card.name === 'string') {
+          d.name = card.name.slice(0, 40);
+          var sig = dfolCardSig(card), news = dfolCardNews(s.card[d.pid], sig);
+          if (news) items.push({ type: 'card', pid: d.pid, code: d.code, name: d.name, text: news, at: typeof card.updatedAt === 'number' ? card.updatedAt : Date.now() });
+          cardNews[d.pid] = { sig: sig, news: news };
+        }
+        var lives = Object.keys(live).slice(0, 5).map(function (room) {
+          var row = liveClean(d.pid, room, live[room]);
+          return row ? liveVerify(row).then(function (ok) { return ok ? row : null; }) : null;
+        });
+        var res = Object.keys(tracks).slice(0, 6).map(function (tid) {
+          return get('results/' + tid).then(function (byDate) {
+            var fallback = tracks[tid] && typeof tracks[tid].trackName === 'string' ? tracks[tid].trackName.slice(0, 60) : 'a RaceDay track';
+            Object.keys(byDate || {}).forEach(function (date) {
+              var t = Date.parse(date + 'T22:00:00');
+              if (isNaN(t) || t < since) return;
+              var byClass = byDate[date] || {};
+              Object.keys(byClass).forEach(function (cls) {
+                var byDriver = byClass[cls] || {};
+                Object.keys(byDriver).forEach(function (k) {
+                  var row = byDriver[k];
+                  if (!row || row.profileId !== d.pid || typeof row.position !== 'number') return;
+                  items.push({ type: 'result', pid: d.pid, code: d.code, name: d.name, pos: row.position, cls: String(cls).slice(0, 60),
+                    track: typeof row.trackName === 'string' && row.trackName ? row.trackName.slice(0, 60) : fallback, date: date, at: t });
+                });
+              });
+            });
+          });
+        });
+        return Promise.all(lives).then(function (rows) {
+          rows.forEach(function (row) { if (row) items.push({ type: 'live', pid: d.pid, code: d.code, name: d.name, track: row.trackName, next: row.next, room: row.room, me: row.me, at: Date.now() + 1 }); });
+          return Promise.all(res);
+        }).then(function () { return items; });
+      });
+    }));
+  }).then(function (lists) {
+    var all = [];
+    (lists || []).forEach(function (l) { all = all.concat(l || []); });
+    all.sort(function (a, b) { return b.at - a.at; });
+    DFEED.items = all.slice(0, 25);
+    var s2 = dfolState();   // names refreshed; card changes shown once, then remembered
+    s2.list.forEach(function (d) { var f = s.list.find(function (x) { return x.pid === d.pid; }); if (f) d.name = f.name; });
+    dfolSave(s2);
+    DFEED.cardNews = cardNews;
+  }).catch(function () {}).then(function () {
+    DFEED.loading = false; DFEED.at = Date.now();
+    if (DFEED.again) { DFEED.again = false; return loadDriverFeed(true); }
+    dfolRerender();
+    if (!DFEED.marked && $id('followFeed')) { DFEED.marked = true; setTimeout(dfolMarkSeen, 4000); }
+  });
+}
+// Looked at the feed: card changes are now old news, and NEW marks only what's newer than this visit.
+function dfolMarkSeen() {
+  try { localStorage.setItem('dv_follow_seen', String(Date.now())); } catch (e) {}
+  var cn = DFEED.cardNews; if (!cn) return;
+  var s = dfolState();
+  Object.keys(cn).forEach(function (pid) { if (s.list.some(function (d) { return d.pid === pid; })) s.card[pid] = cn[pid].sig; });
+  dfolSave(s);
+}
+function dfolItemHtml(it) {
+  var isNew = DFEED.seenBefore != null && it.at > DFEED.seenBefore && it.type !== 'live';
+  var who = '<a href="/d/?' + esc(it.code) + '" target="_blank" rel="noopener">' + esc(it.name) + '</a>';
+  var body;
+  if (it.type === 'live') {
+    var url = LINEUP_BASE + '?sync=' + encodeURIComponent(it.room) + '&role=viewer&me=' + encodeURIComponent(it.me);
+    body = '<div class="fd-hd"><span class="live-dot" aria-hidden="true"></span>Racing today</div><div class="fd-tx">' + who + ' is racing at ' + esc(it.track || 'a RaceDay track') + '</div>'
+      + (it.next ? '<div class="fd-sub">Next: ' + esc(it.next) + '</div>' : '')
+      + '<a class="btn btn-sm" href="' + esc(url) + '" target="_blank" rel="noopener">Watch the lineup</a>';
+  } else if (it.type === 'result') {
+    body = '<div class="fd-hd">Result · ' + esc(dfolDate(it.date)) + '</div><div class="fd-tx">' + who + ' finished <b>' + dfolOrd(it.pos) + '</b> in ' + esc(it.cls) + '</div>'
+      + '<div class="fd-sub">' + esc(it.track) + '</div>';
+  } else {
+    body = '<div class="fd-hd">Card update</div><div class="fd-tx">' + who + ' added ' + esc(it.text) + '</div>';
+  }
+  return '<div class="fd-item">' + (isNew ? '<span class="fd-new">NEW</span>' : '') + body + '</div>';
+}
+function dfolFindHtml() {
+  return '<div class="fd-find"><input class="find-q" id="dfolCode" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="Driver\'s link code" aria-label="Driver\'s link code" maxlength="80"'
+    + ' onkeydown="if(event.key===\'Enter\')followDriverCode(this.value)">'
+    + '<button class="btn btn-go" type="button" onclick="followDriverCode($id(\'dfolCode\').value)"' + (DFEED.busy ? ' disabled' : '') + '>' + (DFEED.busy ? 'Finding…' : 'Follow') + '</button></div>'
+    + (DFEED.msg ? '<p class="sub fd-msg">' + esc(DFEED.msg) + '</p>' : '')
+    + '<p class="sub" style="margin:4px 0 0">The link code is on the driver\'s Driven card and their page. On a driver\'s page, tap <b>Follow</b>.</p>';
+}
+function followFeedHtml() {
+  var s = dfolState(), n = s.list.length;
+  var h = '<div class="card fd-card"><h3 style="margin:0 0 4px">Following</h3>';
+  if (!n) {
+    h += '<p class="sub" style="margin:0 0 10px">Follow drivers to see when they race, how they finished and what\'s new on their card. Only you can see who you follow.</p>';
+    return h + dfolFindHtml() + '</div>';
+  }
+  h += '<p class="sub" style="margin:0 0 10px">' + n + ' driver' + (n === 1 ? '' : 's') + ' · <a href="#" onclick="DFEED.manage=!DFEED.manage;dfolRerender();return false">' + (DFEED.manage ? 'Done' : 'Manage') + '</a></p>';
+  if (DFEED.manage) {
+    h += s.list.map(function (d) {
+      return '<div class="track-row"><div class="tn"><b>' + esc(d.name) + '</b>' + (d.num ? '<span>#' + esc(d.num) + '</span>' : '') + '</div>'
+        + '<button class="btn btn-sm" type="button" onclick="unfollowDriver(\'' + esc(d.pid) + '\')">Unfollow</button></div>';
+    }).join('');
+    h += '<div class="slbl" style="margin-top:12px">Follow another driver</div>' + dfolFindHtml();
+    return h + '</div>';
+  }
+  if (DFEED.loading && !DFEED.items.length) h += '<p class="empty">Loading…</p>';
+  else if (!DFEED.items.length) h += '<p class="empty">Nothing new yet. Results show here when their tracks share them, and on race nights you\'ll see who\'s racing.</p>';
+  else h += DFEED.items.map(dfolItemHtml).join('');
+  h += '<details class="fd-more"><summary>Follow another driver</summary>' + dfolFindHtml() + '</details>';
+  return h + '</div>';
+}
+function dfolRerender() {
+  var el = $id('followFeed');
+  if (el) {
+    var open = el.querySelector('details.fd-more'), wasOpen = open && open.open, q = $id('dfolCode'), qv = q ? q.value : '', foc = q && document.activeElement === q;
+    el.innerHTML = followFeedHtml();
+    var o2 = el.querySelector('details.fd-more'); if (o2 && (wasOpen || DFEED.msg)) o2.open = true;
+    var q2 = $id('dfolCode'); if (q2 && qv && !DFEED.msg) q2.value = qv; if (q2 && foc) q2.focus();
+  }
+}
+// Fan mode: no card, just Following + tracks. Shown in place of the driver pages.
+function startFan() {
+  try { localStorage.setItem('dv_fan', '1'); } catch (e) {}
+  $id('onboardModal').style.display = 'none';
+  sendUsage('driven-fan');
+  renderFan();
+}
+function renderFan() {
+  $id('mainNav').style.display = 'none';
+  document.querySelectorAll('.page').forEach(function (p) { p.classList.remove('active'); });
+  var el = $id('page-home'); el.classList.add('active');
+  el.innerHTML = '<div class="fan-top"><p class="sub" style="margin:0">Racing tonight, results and news from the drivers you follow.</p></div>'
+    + '<div id="followFeed">' + followFeedHtml() + '</div>'
+    + '<div id="tracksSec" style="margin-top:18px">' + tracksInner() + '</div>'
+    + '<div class="card" style="margin-top:18px"><h3 style="margin:0 0 4px">Do you race?</h3><p class="sub" style="margin:0 0 10px">Make your own driver card. The drivers you follow stay.</p>'
+    + '<button class="btn btn-block" type="button" onclick="leaveFan()">Make my driver card</button></div>';
+  loadTrackDir();
+  loadDriverFeed();
+}
+function leaveFan() { openOnboarding(); }
+// ?followd=CODE (the public page's Follow button): follow that driver. Someone with no card here
+// becomes a fan (they came to follow); a driver just adds them.
+function handleFollowDriverParam() {
+  var m = location.search.match(/[?&]followd=([A-Za-z0-9]{6,16})(&|$)/);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (!P && !fanMode()) startFan();
+  followDriverCode(m[1]).then(function () { if (P) { nav('home'); var f = $id('followFeed'); if (f && f.scrollIntoView) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } else renderFan(); });
+}
+
 function deleteProfile() {
   var who = familyOn() ? P.driver.name + '\'s profile' : 'your profile';
   if (!confirm('Delete ' + who + (multiRide() ? ' and all ' + rideList().length + ' rides' : '') + '? This cannot be undone.' + (familyOn() ? ' The other drivers on this phone stay.' : ''))) return;
@@ -3673,7 +3939,7 @@ function alertsRowHtml(onHome) {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-23.v47';
+const APP_VERSION = '2026-12-23.v48';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
@@ -3776,11 +4042,13 @@ function handleBootParams() {
 P = load();
 ACCT = loadAcct();
 FAM = loadFamily();
-if (!P) { openOnboarding(); } else { nav('home'); }
+if (!P && fanMode()) { renderFan(); } else if (!P) { openOnboarding(); } else { nav('home'); }
 pingOpen();
 handleBootParams();
 handleRestoreParam();
 handleFollowParam();
+handleFollowDriverParam();
+if (P) loadDriverFeed();
 syncFromPublished().then(function (took) { if (!took) checkPublishedFresh(); goLiveNow(); });
 offerSecureMove();
 autoLive();

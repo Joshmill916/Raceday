@@ -227,6 +227,13 @@ profile that follows them across every RaceDay track they race at.
   `trackDir`. `trackDirSweep` (every 6 h) runs the same check for every room in `trackOwner`, so a track is listed without a settings
   change (Wide Open Acres sat unlisted after the first deploy). Both sw's fetch tracks.json network-first. Posts still never name tracks. Guards: `tests/test-driven-follow.js`,
   `tests/v2/test-v2-map-listing.js`, `functions/lib/trackPush.test.js`. **Needs `firebase deploy --only database,functions`.**
+- **Follow drivers + fan mode** (2026-12-23, phase 1 of 3): anyone follows a driver by link code (Home "Following" card,
+  `followDriverCode`) or the public page's Follow button (`/driven/?followd=CODE`, `handleFollowDriverParam`). The list is
+  `dv_follow_drivers` on the phone only (never written anywhere; Josh: only the driver ever sees a follower COUNT, phase 3).
+  Feed (`loadDriverFeed`/`followFeedHtml`, `DFEED`): racing today (liveDriven + `liveVerify` roster check), results from
+  profileTracks + results (last 120 days), card changes since following (`dfolCardSig`). Fan mode (`dv_fan`, `startFan`/
+  `renderFan`): "I don't race" on the welcome screen, no card, Following + Find a track; making a card keeps follows.
+  No comments/messages on purpose (kids). Phase 2 = locked-phone alerts (server), on by default. Guard: `tests/test-driven-follow-drivers.js`
 - **Driver pages easier to reach** (2026-12-23): short address `victoryraceday.com/d/CODE` (root `404.html` forwards a link code
   to `/d/?CODE`, anything else is a not-found page with a code box); Driven Home shows "Your page" with Copy (`pageAddrHtml`) and
   links to the guides and Find a driver; `/drivers/#find` has a Find a driver box. Guard: `tests/test-driven-follow.js`
