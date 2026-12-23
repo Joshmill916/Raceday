@@ -217,6 +217,11 @@
 
   /* Onboarding overlay (mirrors RaceDay's .wiz-overlay) */
   .wiz-overlay { position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px; }
+  .dv-help-links { text-align:center;font-size:13px;margin:22px 0 6px;opacity:.8; }
+  .dv-help-links a { color:inherit; }
+  .dv-addr { display:flex;align-items:center;gap:8px;margin-top:12px;padding:10px 12px;border:1px solid var(--line, rgba(255,255,255,.14));border-radius:12px;flex-wrap:wrap; }
+  .dv-addr-l { font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.7;width:100%; }
+  .dv-addr-u { flex:1;min-width:0;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:inherit; }
   /* Driven pass: full screen, white, big QR so the sign-up table can scan it in the pits (any light). */
   .rp-host { position:fixed;inset:0;z-index:10001;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 20px calc(24px + env(safe-area-inset-bottom));text-align:center;overflow:auto; }
   .rp-host .rp-cap { font:800 15px var(--display);letter-spacing:.12em;text-transform:uppercase;color:#1f6fd6; }
@@ -1965,11 +1970,13 @@ function renderHome() {
         ? '<button class="btn btn-primary" onclick="sharePublicPage(\'home\')">Share my page</button>' + fbBtn('home') + '<a class="btn" href="' + esc(publicPageUrl()) + '" target="_blank" rel="noopener">View</a>'
         : '<button class="btn btn-primary" onclick="publishNow()">' + (P.goLive ? 'Try again' : 'Make my card live') + '</button>')
     + '</div>';
+  h += pageAddrHtml();
   h += raceBtnHtml();
   h += '<div class="pub-fail-slot">' + publishFailHtml() + '</div>' + notLiveHtml();
   h += '<div id="liveToday">' + liveHtml() + '</div>';
   h += '<div id="cheersHome">' + cheersHtml() + '</div>';
   h += finishCardHtml();
+  h += '<div id="tracksHome">' + tracksHomeHtml() + '</div>';
   if (!P.linkedTracks.length) {
     h += '<div class="card" style="margin-top:16px"><h3>Link your first track</h3><p class="empty">Give your link code at RaceDay sign-up (or import results) to start building your record.</p>'
       + '<button class="btn btn-go btn-block" onclick="nav(\'link\')">' + icon('link') + ' Go to Link page</button></div>';
@@ -1977,7 +1984,8 @@ function renderHome() {
   h += installCardHtml(true);
   h += dpSummary(results, isPro)
     + '<div class="dp-sec"><span class="dp-cap">Recent races</span>' + dpResultsList(results, 15) + '</div>'
-    + dpOtherSection();
+    + dpOtherSection()
+    + '<p class="dv-help-links"><a href="/drivers/guides/" target="_blank" rel="noopener">How Driven works</a> · <a href="/drivers/#find" target="_blank" rel="noopener">Find a driver\'s page</a></p>';
   page.innerHTML = h;
   if (CHEERS.pid !== P.profileId) autoCheers();   // another ride or driver on this phone
 }
@@ -1988,6 +1996,22 @@ function renderHome() {
    (shareCardUrl): RaceDay reads the code out of it, and anyone else's phone camera opens the
    driver's public page. Only for a live card: an unpublished one has nothing a track can pull.
    The screen is kept awake while it shows (Wake Lock, where the phone allows it). */
+// The driver's page as a short address, easy to say, text or print: victoryraceday.com/d/CODE
+// (the site's 404 page forwards it to /d/?CODE). Shown on Home with Copy.
+function shortPageUrl() { return 'https://victoryraceday.com/d/' + encodeURIComponent(P.shortCode); }
+function pageAddrHtml() {
+  if (!(P.publishedAt && P.shortCode)) return '';
+  return '<div class="dv-addr"><span class="dv-addr-l">Your page</span>'
+    + '<a class="dv-addr-u" href="' + esc(publicPageUrl()) + '" target="_blank" rel="noopener">victoryraceday.com/d/' + esc(P.shortCode) + '</a>'
+    + '<button class="btn btn-sm" type="button" onclick="copyPageAddr(this)">Copy</button></div>';
+}
+function copyPageAddr(btn) {
+  var url = shortPageUrl();
+  var done = function () { if (btn) { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy'; }, 1800); } };
+  sendUsage('driven-share', { features: usageFeatures() + ',share:home:copyaddr' });
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function () { prompt('Your page:', url); });
+  else prompt('Your page:', url);
+}
 var RACE_PASS = { lock: null };
 function raceBtnHtml() {
   if (!(P.publishedAt && P.shortCode)) return '';
@@ -2485,7 +2509,9 @@ function renderLink() {
         + '<button class="btn btn-sm" onclick="unlinkTrack(\'' + t.trackId + '\')">Unlink</button></div>';
     }).join('') + '</div>';
   }
+  h += '<div id="tracksSec" style="margin-top:18px">' + tracksInner() + '</div>';
   $id('page-link').innerHTML = h;
+  loadTrackDir();
   var cv = $id('linkQR');
   if (cv) drawQR(cv, 'RDPROFILE:' + P.profileId);
 }
@@ -2950,7 +2976,7 @@ function resultsToast(msg) {
   document.body.appendChild(t);
   setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 4000);
 }
-document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { autoPullResults(); autoLive(); autoCheers(); pushSync(); if (P && P.publishFail) checkPublishedFresh(); goLiveNow(); } });
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { autoPullResults(); autoLive(); autoCheers(); pushSync(); followSync(); if (P && P.publishFail) checkPublishedFresh(); goLiveNow(); } });
 
 /* ---------- Racing today (2026-11-17) ----------
    A RaceDay track that has signed this driver in today (card linked at sign-up) posts the
@@ -3031,6 +3057,7 @@ function pullLive() {
     LIVE.rows = rows; LIVE.at = Date.now();
     if (changed) { var el = $id('liveToday'); if (el) el.innerHTML = liveHtml(); }
     liveNoteAlert(rows);
+    autoFollowLive(rows);
     clearTimeout(LIVE.timer); LIVE.timer = null;
     if (rows.length) LIVE.timer = setTimeout(function () { LIVE.timer = null; if (document.visibilityState === 'visible') pullLive(); }, 30000);
   }).catch(function () {});
@@ -3256,6 +3283,202 @@ function pushSync() {
     });
   }).catch(function () {});
 }
+/* ---------- Follow tracks (2026-12-23) ----------
+   Drivers follow RaceDay tracks; a race note the track posts (rainout, schedule change, "heats in 10")
+   comes to the phone as an alert, even locked. trackDir/<dirId> = {name, at} is the list (the server
+   keeps it, functions/lib/trackPush.js); following saves this phone's Web Push subscription at
+   trackFollow/<dirId>/<sid>. dirId = first 16 hex of SHA-256("rd-track:" + room), the same sum the
+   server makes, so a track this driver raced at tonight (liveDriven, verified) is followed on its own.
+   dv_follow = {dirs: {dirId: {name, auto}}, off: [dirIds unfollowed by hand, never auto-followed again],
+   sid, saved: [dirIds saved with that sid]}. Same subscription as cheer alerts; iPhone needs Driven on
+   the home screen first (Apple's rule). */
+var FOLLOW = { list: null, loading: false, busy: false, msg: '' };
+function followState() {
+  var st = null; try { st = JSON.parse(localStorage.getItem('dv_follow') || 'null'); } catch (e) {}
+  st = st && typeof st === 'object' ? st : {};
+  if (!st.dirs || typeof st.dirs !== 'object') st.dirs = {};
+  if (!Array.isArray(st.off)) st.off = [];
+  if (!Array.isArray(st.saved)) st.saved = [];
+  return st;
+}
+function followSave(st) { try { localStorage.setItem('dv_follow', JSON.stringify(st)); } catch (e) {} }
+function followIds() { return Object.keys(followState().dirs); }
+function trackDirId(room) {
+  return crypto.subtle.digest('SHA-256', new TextEncoder().encode('rd-track:' + room)).then(function (h) {
+    return Array.prototype.map.call(new Uint8Array(h).slice(0, 8), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  });
+}
+function followAlertsOn() { var st = followState(); return !!(st.sid && pushCan() && Notification.permission === 'granted'); }
+function loadTrackDir(force) {
+  if (FOLLOW.loading || (FOLLOW.list && !force)) return Promise.resolve(FOLLOW.list);
+  FOLLOW.loading = true;
+  return ensureFirebase().then(function () { return firebase.database().ref('trackDir').once('value'); }).then(function (snap) {
+    var v = snap.val() || {}, cut = Date.now() - 400 * 864e5;
+    FOLLOW.list = Object.keys(v).filter(function (k) { return /^[a-f0-9]{16}$/.test(k) && v[k] && typeof v[k].name === 'string' && v[k].name && (Number(v[k].at) || 0) > cut; })
+      .map(function (k) { return { id: k, name: String(v[k].name).slice(0, 60) }; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name); });
+  }).catch(function () { if (!FOLLOW.list) FOLLOW.list = null; }).then(function () {
+    FOLLOW.loading = false; rerenderTracks(); return FOLLOW.list;
+  });
+}
+// Ask (ask = true, from a tap) or just look (auto-follow) for this phone's push subscription.
+function followPushSub(ask) {
+  if (!pushCan()) return Promise.reject(new Error(dvIsIOS() && !dvStandalone() ? 'homescreen' : 'nopush'));
+  var perm = ask ? Notification.requestPermission() : Promise.resolve(Notification.permission);
+  return perm.then(function (p) {
+    if (p !== 'granted') throw new Error(p === 'denied' ? 'blocked' : 'dismissed');
+    return navigator.serviceWorker.ready;
+  }).then(function (reg) {
+    return reg.pushManager.getSubscription().then(function (old) {
+      return old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) });
+    });
+  });
+}
+function followSaveSub(sub, ids) {
+  var j = sub.toJSON ? sub.toJSON() : sub, keys = j.keys || {};
+  var row = { e: j.endpoint, k: keys.p256dh || bytesTo64(sub.getKey('p256dh')), a: keys.auth || bytesTo64(sub.getKey('auth')) };
+  return Promise.all([pushSid(j.endpoint), ensureFirebase()]).then(function (r) {
+    var sid = r[0], db = firebase.database();
+    return Promise.all(ids.map(function (id) {
+      return db.ref('trackFollow/' + id + '/' + sid).set(Object.assign({ at: firebase.database.ServerValue.TIMESTAMP }, row)).then(function () { return id; }, function () { return null; });
+    })).then(function (done) {
+      var st = followState();
+      if (st.sid !== sid) st.saved = [];
+      st.sid = sid;
+      done.forEach(function (id) { if (id && st.saved.indexOf(id) < 0) st.saved.push(id); });
+      followSave(st);
+    });
+  });
+}
+function followMsgFor(e) {
+  var m = e && e.message;
+  return m === 'homescreen' || m === 'blocked' || m === 'nopush' ? m : (m === 'dismissed' ? '' : 'failed');
+}
+function followTrack(id) {
+  var t = (FOLLOW.list || []).find(function (x) { return x.id === id; });
+  if (!t || FOLLOW.busy) return;
+  var st = followState();
+  st.dirs[id] = { name: t.name, auto: false };
+  st.off = st.off.filter(function (x) { return x !== id; });
+  followSave(st);
+  FOLLOW.busy = true; FOLLOW.msg = ''; rerenderTracks();
+  sendUsage('driven-follow', { features: usageFeatures() + ',follow:on' });
+  followPushSub(true).then(function (sub) { return followSaveSub(sub, [id]); }).then(function () { FOLLOW.msg = 'on'; })
+    .catch(function (e) { FOLLOW.msg = followMsgFor(e); })
+    .then(function () { FOLLOW.busy = false; rerenderTracks(); });
+}
+function turnOnTrackAlerts() {
+  var ids = followIds();
+  if (!ids.length || FOLLOW.busy) return;
+  FOLLOW.busy = true; FOLLOW.msg = ''; rerenderTracks();
+  followPushSub(true).then(function (sub) { return followSaveSub(sub, ids); }).then(function () { FOLLOW.msg = 'on'; })
+    .catch(function (e) { FOLLOW.msg = followMsgFor(e); })
+    .then(function () { FOLLOW.busy = false; rerenderTracks(); });
+}
+function unfollowTrack(id) {
+  var st = followState();
+  delete st.dirs[id];
+  if (st.off.indexOf(id) < 0) st.off.push(id);
+  st.saved = st.saved.filter(function (x) { return x !== id; });
+  followSave(st);
+  if (st.sid) ensureFirebase().then(function () { return firebase.database().ref('trackFollow/' + id + '/' + st.sid).remove(); }).catch(function () {});
+  sendUsage('driven-follow', { features: usageFeatures() + ',follow:off' });
+  rerenderTracks();
+}
+// Racing tonight at a listed track follows it (unless this phone unfollowed it before). Alerts are
+// saved only when this phone already allows notifications; otherwise the track shows as followed
+// with "Turn on alerts".
+function autoFollowLive(rows) {
+  var rooms = [];
+  (rows || []).forEach(function (r) { if (r && r.room && rooms.indexOf(r.room) < 0) rooms.push(r.room); });
+  if (!rooms.length || !window.crypto || !crypto.subtle) return;
+  Promise.all(rooms.map(trackDirId)).then(function (ids) {
+    var st = followState();
+    var fresh = ids.filter(function (id) { return !st.dirs[id] && st.off.indexOf(id) < 0; });
+    if (!fresh.length) return;
+    return Promise.all(fresh.map(function (id) {
+      return firebase.database().ref('trackDir/' + id).once('value').then(function (snap) { var v = snap.val(); return v && v.name ? { id: id, name: String(v.name).slice(0, 60) } : null; }).catch(function () { return null; });
+    })).then(function (found) {
+      var add = found.filter(Boolean);
+      if (!add.length) return;
+      var st2 = followState();
+      add.forEach(function (t) { st2.dirs[t.id] = { name: t.name, auto: true }; });
+      followSave(st2);
+      sendUsage('driven-follow', { features: usageFeatures() + ',follow:auto' });
+      rerenderTracks();
+      if (pushCan() && Notification.permission === 'granted') return followPushSub(false).then(function (sub) { return followSaveSub(sub, add.map(function (t) { return t.id; })); });
+    });
+  }).catch(function () {});
+}
+// On open: a changed subscription or a track not saved yet is saved again; a phone whose
+// notifications were turned off in its settings just stops (the server drops dead subscriptions).
+function followSync() {
+  var st = followState(), ids = Object.keys(st.dirs);
+  if (!ids.length || !pushCan() || Notification.permission !== 'granted') return;
+  navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+    if (!sub) return;
+    return pushSid(sub.endpoint).then(function (sid) {
+      var missing = sid !== st.sid ? ids : ids.filter(function (id) { return st.saved.indexOf(id) < 0; });
+      if (missing.length) return followSaveSub(sub, missing);
+    });
+  }).catch(function () {});
+}
+function rerenderTracks() {
+  var a = $id('tracksSec'); if (a) a.innerHTML = tracksInner();
+  var b = $id('tracksHome'); if (b) b.innerHTML = tracksHomeHtml();
+}
+function tracksInner() {
+  var st = followState(), ids = Object.keys(st.dirs);
+  var h = '<div class="slbl">Tracks you follow</div>'
+    + '<p class="sub" style="margin:0 0 10px">Get each track\'s race-night notes and rainouts as an alert, even when your phone is locked. Tracks you race at are followed for you.</p>';
+  if (ids.length) {
+    h += '<div class="card">' + ids.map(function (id) {
+      return '<div class="track-row"><div class="tn"><b>' + esc(st.dirs[id].name) + '</b><span>' + (followAlertsOn() && st.saved.indexOf(id) >= 0 ? 'Following · alerts on' : 'Following') + '</span></div>'
+        + '<button class="btn btn-sm" type="button" onclick="unfollowTrack(\'' + id + '\')">Unfollow</button></div>';
+    }).join('') + '</div>';
+    h += followAlertsRow(ids, st);
+  } else {
+    h += '<p class="empty">Not following any tracks yet.</p>';
+  }
+  var list = FOLLOW.list;
+  h += '<div class="slbl" style="margin-top:16px">Tracks on Driven</div>';
+  if (list == null) h += '<p class="empty">' + (FOLLOW.loading ? 'Loading tracks…' : 'Couldn\'t load the tracks. Check your connection.') + '</p>';
+  else {
+    var rest = list.filter(function (t) { return !st.dirs[t.id]; });
+    h += rest.length ? '<div class="card">' + rest.map(function (t) {
+      return '<div class="track-row"><div class="tn"><b>' + esc(t.name) + '</b></div>'
+        + '<button class="btn btn-sm btn-go" type="button" onclick="followTrack(\'' + t.id + '\')"' + (FOLLOW.busy ? ' disabled' : '') + '>Follow</button></div>';
+    }).join('') + '</div>'
+    : '<p class="empty">' + (list.length ? 'You follow every track on Driven.' : 'No tracks on Driven yet.') + '</p>';
+  }
+  return h;
+}
+function followAlertsRow(ids, st) {
+  var m = FOLLOW.msg;
+  if (followAlertsOn() && ids.every(function (id) { return st.saved.indexOf(id) >= 0; })) return '';
+  if (m === 'homescreen' || (dvIsIOS() && !dvStandalone())) return '<p class="sub" style="margin:8px 0 0">To get alerts on iPhone, put Driven on your home screen first (Share, then Add to Home Screen), open it from there and tap Turn on alerts.</p>';
+  if (m === 'blocked') return '<p class="sub" style="margin:8px 0 0">Alerts are blocked for Driven. Turn on notifications for this site in your phone\'s settings, then try again.</p>';
+  if (m === 'nopush') return '<p class="sub" style="margin:8px 0 0">This browser can\'t show alerts. Try Chrome, or Safari with Driven on your home screen.</p>';
+  return '<button class="btn btn-primary btn-block" type="button" style="margin-top:10px" onclick="turnOnTrackAlerts()"' + (FOLLOW.busy ? ' disabled' : '') + '>'
+    + (FOLLOW.busy ? 'Turning on…' : 'Turn on alerts for these tracks') + '</button>'
+    + (m === 'failed' ? '<p class="sub" style="margin:6px 0 0">That didn\'t work. Check your connection and try again.</p>' : '');
+}
+// Home: one short card. Not following yet: an invite. Following: who, and alerts on or off.
+function tracksHomeHtml() {
+  var st = followState(), ids = Object.keys(st.dirs);
+  if (!ids.length) return '<div class="card dv-tracks" style="margin-top:16px"><h3>Follow your tracks</h3>'
+    + '<p class="empty" style="margin:0 0 10px">Rainouts and race-night notes from your tracks, right to your phone.</p>'
+    + '<button class="btn btn-go btn-block" type="button" onclick="openTracks()">Find a track</button></div>';
+  var names = ids.map(function (id) { return st.dirs[id].name; });
+  var on = followAlertsOn() && ids.every(function (id) { return st.saved.indexOf(id) >= 0; });
+  return '<div class="card dv-tracks" style="margin-top:16px"><h3>Your tracks</h3>'
+    + '<p class="empty" style="margin:0 0 10px">' + esc(names.slice(0, 3).join(', ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '')) + ' · ' + (on ? 'alerts on' : 'alerts off') + '</p>'
+    + '<button class="btn btn-block" type="button" onclick="openTracks()">' + (on ? 'Manage tracks' : 'Turn on alerts') + '</button></div>';
+}
+function openTracks() {
+  nav('link');
+  setTimeout(function () { var el = $id('tracksSec'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+}
 function alertsRowHtml(onHome) {
   if (!P || !P.publishedAt) return '';
   var on = pushOn(), h;
@@ -3275,7 +3498,7 @@ function alertsRowHtml(onHome) {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-23.v39';
+const APP_VERSION = '2026-12-23.v40';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
@@ -3387,6 +3610,7 @@ offerSecureMove();
 autoLive();
 autoCheers();
 pushSync();
+followSync();
 autoPullResults();
 </script>
 <!-- Cloudflare Web Analytics --><script>/* skipped on devices opted out at /me/ (the owner's own testing) and on local dev/test copies */try{if(localStorage.getItem('rd_dont_count')!=='1'&&!(/^(localhost|127\.0\.0\.1|\[::1\])$|\.(localhost|test)$/.test(location.hostname)&&localStorage.getItem('rd_count_local')!=='1')){var cfb=document.createElement('script');cfb.defer=true;cfb.src='https://static.cloudflareinsights.com/beacon.min.js';cfb.setAttribute('data-cf-beacon','{"token": "07e858325a984890a4f60c1cec1942bc"}');(document.body||document.head).appendChild(cfb);}}catch(e){}/* first visit: remember where this device first came from (rd_from = "<source> <landing path>"); the apps send it with their daily open row */try{if(!localStorage.getItem('rd_from')){var rdS=location.search,rdM=/[?&](?:from|utm_source)=([^&#]+)/.exec(rdS),rdH='',rdR;try{rdH=document.referrer?new URL(document.referrer).hostname.replace(/^(www|m|l|lm|mobile)\./,''):''}catch(e){}if(rdM)rdR=decodeURIComponent(rdM[1]);else if(/[?&]fbclid=/.test(rdS))rdR='facebook';else if(/[?&]gclid=/.test(rdS))rdR='google-ads';else if(!rdH)rdR='direct';else if(rdH===location.hostname)rdR='site';else rdR=/(^|\.)(facebook\.com|fb\.com|fb\.me)$/.test(rdH)?'facebook':/instagram\.com$/.test(rdH)?'instagram':/(^|\.)google\./.test(rdH)?'google':/(youtube\.com|youtu\.be)$/.test(rdH)?'youtube':/(linkedin\.com|lnkd\.in)$/.test(rdH)?'linkedin':/bing\.com$/.test(rdH)?'bing':/web\.app$/.test(rdH)?'shared-card':rdH;localStorage.setItem('rd_from',String(rdR).toLowerCase().replace(/[^a-z0-9.\-]/g,'').slice(0,30)+' '+location.pathname.slice(0,40))}}catch(e){}</script><!-- End Cloudflare Web Analytics -->

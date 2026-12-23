@@ -872,7 +872,7 @@ const GARAGE_KEY = 'rd_garage_v2';
 const ACTIVE_TRACK_KEY = 'rd_active_track_v2';
 // Reported with every usage row and crash. The part after the dot MUST match this app's
 // sw.js CACHE number (tests/test-app-version.js) — bump both together on each release.
-const APP_VERSION = '2026-12-23.v48';
+const APP_VERSION = '2026-12-23.v49';
 const LEGAL_VERSION = '2026-06';   // bump when Terms / Privacy wording changes, so acceptances are versioned
 const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 const FIREBASE_CONFIG = {
@@ -6076,6 +6076,25 @@ function clearRaceNote() {
   delete S.settings.raceNote;
   save(); renderAdmin();
 }
+/* Follow a track on Driven (2026-12-23): a synced track with a name is listed in Driven, where
+   drivers follow it; every race note posted here is then pushed to their phones, even locked
+   (functions/lib/trackPush.js reads the note and the switch straight from the synced room). Default
+   on; S.settings.drivenList === false takes the track off the list and stops the alerts. */
+function drivenListHtml() {
+  const on = S.settings.drivenList !== false;
+  return '<div class="dvlist" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">'
+    + '<label class="check"><input type="checkbox" id="drivenListChk"' + (on ? ' checked' : '') + ' onchange="setDrivenList(this.checked)">'
+    + '<span><b>Send race notes to phones that follow this track on Driven</b></span></label>'
+    + '<p class="tiny" style="margin:4px 0 0">' + (on
+      ? (syncOn() && S.track.name ? 'Your track is listed in the Driven app. Drivers who follow it get each note as an alert, even with the phone locked.'
+        : 'Turns on once multi-device sync is on and your track has a name (Admin → Track identity).')
+      : 'Off: your track isn\'t listed in Driven and notes stay on the TV and open phones only.') + '</p></div>';
+}
+function setDrivenList(on) {
+  if (!adminOk()) return;
+  if (on) delete S.settings.drivenList; else S.settings.drivenList = false;
+  save(); renderAdmin();
+}
 function secSchedule() {
   const rows = nightSchedule().concat([{ label: '', time: '' }]).slice(0, 8);
   const note = raceNote();
@@ -6086,6 +6105,7 @@ function secSchedule() {
     + (note ? '<button class="btn btn-sm" onclick="clearRaceNote()">Clear</button>' : '') + '</div>'
     + (raceNotes().length ? '<p class="tiny" style="margin:12px 0 4px"><b>Posted tonight</b> — phones show these under the current note</p>'
       + raceNotes().map(n => '<div class="tiny">' + esc(noteTime(n.at)) + ' · ' + esc(n.text) + '</div>').join('') : '')
+    + drivenListHtml()
     + '</div>'
     + '<div class="card"><h3 style="margin-top:0">Tonight\'s schedule</h3>'
     + '<p class="tiny">Practice, heats, mains — whatever you\'d write on the board. Shows as its own screen on the TV and at the top of the fan view. Leave it blank to hide it.</p>'
@@ -9557,7 +9577,7 @@ const ADMIN_SECTIONS = [
   { id:'prereg',   door:'night',  ico:'📝', label:'Pre-registrations',  hint:'Import your Google Form entries, check drivers in at the gate', kw:'pre-registration preregistration pre-entry google form import csv responses check in gate' },
   { id:'history',  door:'night',  ico:'📅', label:'Race day history',   hint:'Past nights, CSV export, edit an import', kw:'archive export csv delete edit imported' },
   { id:'tech',     door:'night',  ico:'🔧', label:'Tech inspection',    hint:'Checklist, pass/fail per car, tech tablet link', kw:'tech inspection weight tires safety fuel seal claim pass fail recheck' },
-  { id:'schedule', door:'night',  ico:'📣', label:'Schedule & notes',   hint:'Tonight\'s times and a note for the TV and fans', kw:'schedule time practice laps note announcement red flag restart message board' },
+  { id:'schedule', door:'night',  ico:'📣', label:'Schedule & notes',   hint:'Tonight\'s times and a note for the TV and fans', kw:'schedule time practice laps note announcement red flag restart message board driven alert push rainout follow' },
   { id:'payouts',  door:'night',  ico:'💵', label:'Payouts',            hint:'Purse payouts, paid/unpaid, season totals', kw:'payout purse pay money owner check cash 1099 season totals' },
   { id:'track',    door:'setup',  ico:'🏁', label:'Track identity',     hint:'Name, logo, length, surface', kw:'name logo header surface configuration oval' },
   { id:'classes',  door:'setup',  ico:'🏎',  label:'Race classes',      hint:'Add classes, pills, invert, running order', kw:'class pill invert heat qualifying age group specs' },

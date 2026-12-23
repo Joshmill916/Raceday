@@ -1,0 +1,112 @@
+// Driven: Follow a track (2026-12-23) + easier driver pages.
+//  - Home invites "Follow your tracks"; the Link page lists trackDir with Follow buttons
+//  - Follow keeps the track even when alerts can't be turned on (and says why); Unfollow removes it
+//    and it is never auto-followed again
+//  - a track raced at tonight (liveDriven room) is followed on its own: Driven's dirId = the server's
+//  - Home shows "Your page victoryraceday.com/d/CODE" with Copy; the site 404 page forwards /d/CODE
+//  - the Driven website has a Find a driver box
+const { chromium } = require('/opt/node22/lib/node_modules/playwright');
+const http = require('http'); const fs = require('fs'); const path = require('path');
+const ROOT = path.resolve(__dirname, '..'); const PORT = 8873;
+const tp = require(path.join(ROOT, 'functions/lib/trackPush.js'));
+let pass = 0, fail = 0;
+const check = (name, ok, extra) => {
+  if (ok) { pass++; console.log('  ✅ ' + name); }
+  else { fail++; console.log('  ❌ ' + name + (extra ? ' — ' + extra : '')); }
+};
+
+(async () => {
+  const server = http.createServer((req, res) => {
+    const u = req.url.split('?')[0];
+    fs.readFile(path.join(ROOT, u.endsWith('/') ? u + 'index.html' : u), (err, data) => {
+      if (err) { // like GitHub Pages: unknown paths get the site's 404 page
+        res.writeHead(404, { 'Content-Type': 'text/html' }); res.end(fs.readFileSync(path.join(ROOT, '404.html'))); return;
+      }
+      res.writeHead(200, { 'Content-Type': /\.js$/.test(u) ? 'text/javascript' : (/\.css$/.test(u) ? 'text/css' : 'text/html') }); res.end(data);
+    });
+  }).listen(PORT);
+  const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 400, height: 860 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => { errors.push(e.message); console.log('  ⚠️ page error:', e.message); });
+  page.on('dialog', d => d.accept());
+  await page.route(/firebaseio\.com|gstatic\.com|cloudfunctions\.net|cloudflareinsights|script\.google\.com/, r => r.abort());
+  await page.goto(`http://localhost:${PORT}/driven/index.html`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(300);
+  const ROOM = 'SPEEDWAYX7Q', DIR = tp.dirId(ROOM), OTHER = tp.dirId('OTHERTRACK1');
+  // A fake database: trackDir has two tracks; writes are recorded.
+  await page.evaluate(({ DIR, OTHER }) => {
+    window.__db = { trackDir: { [DIR]: { name: 'Victory Speedway', at: Date.now() }, [OTHER]: { name: 'Acme Kart Club', at: Date.now() } } };
+    window.__writes = [];
+    const get = p => p.split('/').reduce((o, k) => (o == null ? undefined : o[k]), window.__db);
+    window.firebase = { database: Object.assign(() => ({ ref: p => ({
+      once: async () => ({ val: () => { const v = get(p); return v === undefined ? null : JSON.parse(JSON.stringify(v)); } }),
+      set: async v => { window.__writes.push(['set', p]); }, remove: async () => { window.__writes.push(['remove', p]); }
+    }) }), { ServerValue: { TIMESTAMP: 0 } }) };
+    window.ensureFirebase = () => Promise.resolve();
+    window.goLiveNow = () => {}; window.publishNow = () => {};
+    localStorage.clear(); $id('obName').value = 'Kaden Harper'; completeOnboarding();
+    P.goLive = false; P.driver.number = '47'; P.publishedAt = Date.now(); P.shortCode = 'K7Q2M4XN';
+    nav('home'); renderHome();
+  }, { DIR, OTHER });
+  await page.waitForTimeout(150);
+
+  console.log('\n=== Home ===');
+  check('Home invites "Follow your tracks"', await page.evaluate(() => /Follow your tracks/.test(($id('tracksHome') || {}).textContent || '')));
+  check('Home shows the short page address', await page.evaluate(() => /victoryraceday\.com\/d\/K7Q2M4XN/.test(document.querySelector('#page-home .dv-addr').textContent)));
+  check('the address is short and links to the page', await page.evaluate(() => shortPageUrl() === 'https://victoryraceday.com/d/K7Q2M4XN' && !!document.querySelector('#page-home .dv-addr a[href*="/d/?K7Q2M4XN"]')));
+  check('Home links to how Driven works and Find a driver', await page.evaluate(() => !!document.querySelector('#page-home a[href="/drivers/guides/"]') && !!document.querySelector('#page-home a[href="/drivers/#find"]')));
+
+  console.log('\n=== Find and follow ===');
+  await page.evaluate(() => openTracks());
+  await page.waitForTimeout(300);
+  const list = await page.evaluate(() => $id('tracksSec').innerText);
+  check('the Link page lists the tracks on Driven', /Victory Speedway/.test(list) && /Acme Kart Club/.test(list), list);
+  check('the list never shows a room code', !/SPEEDWAYX7Q|OTHERTRACK1/.test(list));
+  await page.evaluate(() => { window.Notification.requestPermission = () => Promise.resolve('denied'); });
+  await page.evaluate(id => followTrack(id), OTHER);
+  await page.waitForTimeout(300);
+  check('Follow keeps the track', await page.evaluate(id => !!followState().dirs[id], OTHER));
+  check('blocked alerts are explained', /blocked for Driven/i.test(await page.evaluate(() => $id('tracksSec').innerText)));
+  check('Home now shows the track and alerts off', await page.evaluate(() => { nav('home'); renderHome(); return /Acme Kart Club · alerts off/.test($id('tracksHome').textContent); }));
+  await page.evaluate(() => nav('link'));
+  await page.evaluate(id => unfollowTrack(id), OTHER);
+  check('Unfollow removes it', await page.evaluate(id => !followState().dirs[id] && followState().off.indexOf(id) >= 0, OTHER));
+
+  console.log('\n=== Followed for you ===');
+  check('Driven works out the same track id as the server', await page.evaluate(room => trackDirId(room), ROOM) === DIR);
+  await page.evaluate(room => autoFollowLive([{ room }]), ROOM);
+  await page.waitForTimeout(300);
+  check('racing at a listed track follows it', await page.evaluate(id => { const d = followState().dirs[id]; return !!d && d.auto === true && d.name === 'Victory Speedway'; }, DIR));
+  await page.evaluate(room => autoFollowLive([{ room }]), 'OTHERTRACK1');
+  await page.waitForTimeout(300);
+  check('a track unfollowed by hand is never followed again on its own', await page.evaluate(id => !followState().dirs[id], OTHER));
+  await page.evaluate(room => autoFollowLive([{ room }]), 'NOTLISTED99');
+  await page.waitForTimeout(300);
+  check('an unlisted track is not followed', await page.evaluate(() => Object.keys(followState().dirs).length === 1));
+
+  console.log('\n=== Short page address + Find a driver ===');
+  const p2 = await ctx.newPage();
+  await p2.route(/firebaseio\.com|gstatic\.com|cloudfunctions\.net|cloudflareinsights|script\.google\.com/, r => r.abort());
+  await p2.goto(`http://localhost:${PORT}/d/k7q2m4xn`, { waitUntil: 'domcontentloaded' }).catch(() => {});
+  await p2.waitForURL(/\/d\/\?K7Q2M4XN/, { timeout: 5000 }).catch(() => {});
+  check('victoryraceday.com/d/CODE opens the driver page', /\/d\/\?K7Q2M4XN$/.test(p2.url()), p2.url());
+  await p2.goto(`http://localhost:${PORT}/nope/page`, { waitUntil: 'domcontentloaded' });
+  check('other missing pages show not-found, not a driver', /That page isn't here/.test(await p2.textContent('body')) && /\/nope\/page$/.test(p2.url()));
+  await p2.goto(`http://localhost:${PORT}/drivers/`, { waitUntil: 'domcontentloaded' });
+  check('the Driven website has a Find a driver box', await p2.evaluate(() => !!document.querySelector('#find form input')));
+  await p2.fill('#find input', 'ul5ifvoh');
+  await p2.click('#find button');
+  await p2.waitForURL(/\/d\/\?UL5IFVOH/, { timeout: 5000 }).catch(() => {});
+  check('Find driver opens that page', /\/d\/\?UL5IFVOH$/.test(p2.url()), p2.url());
+
+  console.log('\n=== RaceDay 2 switch ===');
+  const html = fs.readFileSync(path.join(ROOT, 'raceday2/index.html'), 'utf8');
+  check('RaceDay 2 has the "Send race notes … on Driven" switch', /function drivenListHtml\(\)/.test(html) && /S\.settings\.drivenList = false/.test(html));
+
+  check('no page errors', errors.length === 0, errors.join(' | '));
+  console.log(`\n==== ${pass} passed, ${fail} failed ====`);
+  await browser.close(); server.close();
+  process.exit(fail ? 1 : 0);
+})();
