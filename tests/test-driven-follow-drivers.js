@@ -63,6 +63,7 @@ async function stub(page) {
   await stub(page);
   await page.evaluate(() => { localStorage.clear(); $id('obName').value = 'Kaden Harper'; completeOnboarding();
     P.goLive = false; P.publishedAt = Date.now(); P.profileId = 'prof_mine000001'; save(); nav('home'); });
+  await page.waitForTimeout(300); await page.evaluate(() => { window.__writes = []; }); // the card's own publish above is not part of following
   check('Home has a Following card that invites a link code', await page.evaluate(() => /Following/.test($id('followFeed').textContent) && !!$id('dfolCode')));
   await page.evaluate(() => followDriverCode('not a code!'));
   check('a bad code is explained', /doesn't look like a link code/.test(await page.evaluate(() => $id('followFeed').textContent)));
