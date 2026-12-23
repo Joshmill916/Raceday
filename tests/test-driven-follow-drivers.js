@@ -16,10 +16,11 @@ const check = (name, ok, extra) => { if (ok) { pass++; console.log('  ✅ ' + na
 const today = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
 const recent = (() => { const d = new Date(Date.now() - 3 * 86400000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
 const DB = {
-  profiles_short: { SMOTATER: 'prof_smotater01', DUSTYDAV: 'prof_dustydav01', MINECODE: 'prof_mine000001' },
+  profiles_short: { SMOTATER: 'prof_smotater01', DUSTYDAV: 'prof_dustydav01', DANA0001: 'prof_dana000001', MINECODE: 'prof_mine000001' },
   profiles: {
     prof_smotater01: { card: { name: 'Smo Tater', num: '7', photo: 'p1', sponsors: 'Acme', updatedAt: 1 } },
-    prof_dustydav01: { card: { name: 'Dusty Davis', num: '12', photo: 'd1', sponsors: '', updatedAt: 1 } }
+    prof_dustydav01: { card: { name: 'Dusty Davis', num: '12', photo: 'd1', sponsors: '', updatedAt: 1 } },
+    prof_dana000001: { card: { name: 'Dana Dustin', num: '9', photo: '', sponsors: '', updatedAt: 1 } }
   },
   liveDriven: { prof_smotater01: { SPEEDWAYX7Q: { trackName: 'Victory Speedway', date: today, me: 5, at: Date.now(), next: 'Heat 2', classes: '[]' } } },
   tracks: { SPEEDWAYX7Q: { roster: JSON.stringify([{ id: 5, profileId: 'prof_smotater01' }]) } },
