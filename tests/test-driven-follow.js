@@ -75,6 +75,18 @@ const check = (name, ok, extra) => {
   await page.evaluate(id => unfollowTrack(id), OTHER);
   check('Unfollow removes it', await page.evaluate(id => !followState().dirs[id] && followState().off.indexOf(id) >= 0, OTHER));
 
+  console.log('\n=== Find a track: the map list + RaceDay badges ===');
+  await page.evaluate(() => { window.__db.trackDir.f00dfeed00000001 = { name: 'Farminghill Kart Club', at: Date.now() }; FOLLOW.list = null; FOLLOW.map = null; FOLLOW.showAll = true; return loadTrackDir(true); });
+  await page.waitForTimeout(600);
+  const fl = await page.evaluate(() => $id('tracksSec').innerText);
+  check('the map\'s tracks show even when they don\'t run RaceDay', /Farminghill Kart Club/.test(fl) && (fl.match(/\bPage\b/g) || []).length >= 5, fl.slice(0, 300));
+  check('a RaceDay track on the map is badged and has Follow', await page.evaluate(() => [...document.querySelectorAll('#tracksSec .track-row')].some(r => /Farminghill Kart Club/.test(r.textContent) && /RaceDay/.test(r.textContent) && /Follow/.test(r.textContent))));
+  check('a track that isn\'t on RaceDay has no badge', await page.evaluate(() => [...document.querySelectorAll('#tracksSec .track-row')].some(r => !/RaceDay/.test(r.textContent) && r.querySelector('a[href^="https://"]'))));
+  await page.evaluate(() => { localStorage.setItem('dv_near', JSON.stringify({ lat: 39.8, lng: -84.9 })); FOLLOW.showAll = false; rerenderTracks(); });
+  const near = await page.evaluate(() => [...document.querySelectorAll('#tracksSec .find-top ~ .card .track-row')].map(r => r.textContent));
+  check('Near me sorts closest first with miles', near.length > 2 && / mi/.test(near[0]) && (() => { const mi = near.map(t => +((t.match(/(\d+) mi/) || [])[1])).filter(n => !isNaN(n)); return mi.every((m, i) => !i || m >= mi[i - 1]); })(), near.slice(0, 3).join(' | '));
+  await page.evaluate(() => { localStorage.removeItem('dv_near'); delete window.__db.trackDir.f00dfeed00000001; FOLLOW.list = null; return loadTrackDir(true); });
+
   console.log('\n=== Followed for you ===');
   check('Driven works out the same track id as the server', await page.evaluate(t => trackDirId(t), TID) === DIR);
   await page.evaluate(room => autoFollowLive([{ room }]), ROOM);
@@ -101,6 +113,15 @@ const check = (name, ok, extra) => {
   await p2.click('#find button');
   await p2.waitForURL(/\/d\/\?UL5IFVOH/, { timeout: 5000 }).catch(() => {});
   check('Find driver opens that page', /\/d\/\?UL5IFVOH$/.test(p2.url()), p2.url());
+
+  console.log('\n=== The map marks RaceDay tracks ===');
+  const p3 = await ctx.newPage();
+  await p3.route(/cloudflareinsights|tile\.openstreetmap|unpkg\.com/, r => r.abort());
+  await p3.route(/firebaseio\.com\/trackDir\.json/, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ f00dfeed00000001: { name: 'Farminghill Kart Club', at: Date.now() } }) }));
+  await p3.goto(`http://localhost:${PORT}/map/`, { waitUntil: 'domcontentloaded' });
+  await p3.waitForTimeout(800);
+  check('the map badges a RaceDay track with Follow in Driven', await p3.evaluate(() => [...document.querySelectorAll('.trk')].some(t => /Farminghill/.test(t.textContent) && t.querySelector('.rd') && t.querySelector('a[href="/driven/?follow=f00dfeed00000001"]'))));
+  check('other map tracks have no badge', await p3.evaluate(() => [...document.querySelectorAll('.trk')].filter(t => t.querySelector('.rd')).length === 1));
 
   console.log('\n=== RaceDay 2 switch ===');
   const html = fs.readFileSync(path.join(ROOT, 'raceday2/index.html'), 'utf8');

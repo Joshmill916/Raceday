@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-08",
-  "note": "Dirt kart tracks in IN, OH, MI, KY, IL. Town-level pins. Each track has a public page checked 2026-12-08. Add a track: one line below, with its source. Never mark which tracks use RaceDay.",
+  "note": "Dirt kart tracks in IN, OH, MI, KY, IL. Town-level pins. Each track has a public page checked 2026-12-08. Add a track: one line below, with its source. Which tracks run RaceDay is NOT set here: the map and Driven read it live from trackDir (Josh 2026-12-23: a track that uses RaceDay can be listed).",
   "tracks": [
     {"name": "Farminghill Kart Club", "town": "Ashley", "state": "IN", "lat": 41.5273, "lng": -85.0655, "kind": "Outdoor dirt", "url": "https://www.facebook.com/profile.php?id=61573759416387"},
     {"name": "Markinsville Kart Track", "town": "Cromwell", "state": "IN", "lat": 41.4006, "lng": -85.6158, "kind": "Outdoor dirt", "url": "https://www.facebook.com/profile.php?id=61593892587020"},

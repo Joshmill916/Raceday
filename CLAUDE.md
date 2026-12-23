@@ -210,6 +210,11 @@ profile that follows them across every RaceDay track they race at.
   on). Driven saves the push subscription (same as cheer alerts) at `trackFollow/<dirId>/<sid>`; `dv_follow` = {dirs, off, sid, saved};
   a track raced at tonight (verified liveDriven room) is followed on its own (`autoFollowLive`) unless unfollowed before.
   **Needs `firebase deploy --only database,functions`.** Guards: `functions/lib/trackPush.test.js` + `tests/test-driven-follow.js`
+- **Find a track** (2026-12-23): Driven's Link page "Find a track" = `/map/tracks.json` (name/town/lat/lng/page) joined with
+  trackDir by name (`trackNorm`); RaceDay tracks get a RaceDay badge + Follow, others a Page link; "Near me" sorts by miles
+  (`dv_near`, rounded, this phone only). `/map/` reads trackDir over REST and badges RaceDay tracks with "Follow in Driven"
+  (`/driven/?follow=<dirId>` marks it, `handleFollowParam`). Driven's sw fetches tracks.json network-first. Josh 12/23: a track that
+  uses RaceDay can be listed (in-product; posts still never name tracks). Guard: `tests/test-driven-follow.js`
 - **Driver pages easier to reach** (2026-12-23): short address `victoryraceday.com/d/CODE` (root `404.html` forwards a link code
   to `/d/?CODE`, anything else is a not-found page with a code box); Driven Home shows "Your page" with Copy (`pageAddrHtml`) and
   links to the guides and Find a driver; `/drivers/#find` has a Find a driver box. Guard: `tests/test-driven-follow.js`

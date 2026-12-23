@@ -1,7 +1,7 @@
 /* Driven service worker — installability + offline app shell.
    Network-first for the page so updates always flow when online;
    cache-first for icons/manifest. Mirrors /sw.js at repo root. */
-const CACHE = 'driven-v41';
+const CACHE = 'driven-v42';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-driven.png'];
 
 self.addEventListener('install', e => {
@@ -20,6 +20,11 @@ self.addEventListener('fetch', e => {
   if (url.origin !== self.location.origin) return;
 
   const isDoc = req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('index.html');
+  // The track map's list (/map/tracks.json) changes as tracks are added: network first, cached copy offline.
+  if (url.pathname.endsWith('/map/tracks.json')) {
+    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return r; }).catch(() => caches.match(req)));
+    return;
+  }
   if (isDoc) {
     e.respondWith(
       fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return r; })
