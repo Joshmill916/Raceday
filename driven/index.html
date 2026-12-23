@@ -215,6 +215,12 @@ navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update();}).ca
   .find-q { width:100%; box-sizing:border-box; margin:10px 0 8px; font:inherit; font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:inherit; }
   .dev-tag { display:inline-block; font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; background:#ffd23f; color:#111; border-radius:5px; padding:1px 5px; vertical-align:1px; }
   .find-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  .find-lbl { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; opacity:.7; margin:2px 0 6px; }
+  .find-lbl span { text-transform:none; letter-spacing:0; font-weight:400; }
+  .find-where { display:flex; gap:8px; margin-bottom:10px; }
+  .find-sel { flex:1; min-width:0; font:inherit; font-size:15px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--card, #fff); color:inherit; }
+  a.tmap { color:inherit; text-decoration:underline; text-decoration-color:var(--accent); text-underline-offset:3px; }
+  .find-clear { font:inherit; font-size:13px; font-weight:700; background:none; border:0; color:var(--accent); padding:0 0 10px; cursor:pointer; }
   .find-chip { font:inherit; font-size:13px; font-weight:700; padding:6px 12px; border-radius:16px; border:1px solid var(--line); background:transparent; color:inherit; cursor:pointer; }
   .find-chip[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
   .track-row .tn a.tsite { display:block; font-size:13px; font-weight:700; margin-top:2px; }
@@ -3312,7 +3318,7 @@ function pushSync() {
    dv_follow = {dirs: {dirId: {name, auto}}, off: [dirIds unfollowed by hand, never auto-followed again],
    sid, saved: [dirIds saved with that sid]}. Same subscription as cheer alerts; iPhone needs Driven on
    the home screen first (Apple's rule). */
-var FOLLOW = { list: null, loading: false, busy: false, msg: '', map: null, mapLoading: false, nearMsg: '', limit: 12, q: '', cat: 'all', hi: '' };
+var FOLLOW = { list: null, loading: false, busy: false, msg: '', map: null, mapLoading: false, nearMsg: '', limit: 12, q: '', cats: [], st: '', within: 0, hi: '' };
 function followState() {
   var st = null; try { st = JSON.parse(localStorage.getItem('dv_follow') || 'null'); } catch (e) {}
   st = st && typeof st === 'object' ? st : {};
@@ -3518,25 +3524,32 @@ function findTrackRows() {
   var used = {}, rows = (FOLLOW.map || []).map(function (m) {
     var rd = (m.id && byMap[m.id]) || byName[trackNorm(m.name)];
     if (rd) used[rd.id] = true;
-    return { name: m.name, town: m.town, where: [m.town, m.state].filter(Boolean).join(', '), lat: m.lat, lng: m.lng, cats: m.cats, indoor: m.indoor, karts: m.karts,
+    return { name: m.name, mapId: m.id, town: m.town, state: m.state, where: [m.town, m.state].filter(Boolean).join(', '), lat: m.lat, lng: m.lng, cats: m.cats, indoor: m.indoor, karts: m.karts,
       id: rd ? rd.id : '', site: rd ? rd.site : '' };
   });
   dir.forEach(function (t) { if (!used[t.id]) rows.push({ name: t.name, town: '', where: '', id: t.id, site: t.site, cats: [] }); });
-  var q = trackNorm(FOLLOW.q), cat = FOLLOW.cat || 'all';
+  // Filters (Josh 12/23: "location, kart, road, so you can focus on what you want"): kinds combine (a
+  // track shows when it is ANY picked kind), plus a state and, after Near me, a distance.
+  var q = trackNorm(FOLLOW.q), cats = FOLLOW.cats || [], st = FOLLOW.st || '';
   rows = rows.filter(function (r) {
-    var rental = (r.cats || []).indexOf('rental') >= 0;
-    if (cat === 'kart') { if (!r.karts || rental) return false; }
-    else if (cat !== 'all' && (r.cats || []).indexOf(cat) < 0) return false;
+    if (cats.length && !cats.some(function (c) { return findKindOk(r, c); })) return false;
+    if (st && r.state !== st) return false;
     return !q || trackNorm(r.name).indexOf(q) >= 0 || trackNorm(r.town).indexOf(q) >= 0;
   });
   var spot = nearSpot();
   rows.forEach(function (r) { r.mi = spot && isFinite(r.lat) ? milesBetween(spot, r) : null; });
+  if (spot && FOLLOW.within) rows = rows.filter(function (r) { return r.mi != null && r.mi <= FOLLOW.within; });
   rows.sort(function (a, b) {
     if (spot && (a.mi != null || b.mi != null)) { if (a.mi == null) return 1; if (b.mi == null) return -1; return a.mi - b.mi; }
     if (!!a.id !== !!b.id) return a.id ? -1 : 1;
     return a.name.localeCompare(b.name);
   });
   return rows;
+}
+function findKindOk(r, c) {
+  var rental = (r.cats || []).indexOf('rental') >= 0;
+  if (c === 'kart') return !!r.karts && !rental;
+  return (r.cats || []).indexOf(c) >= 0;
 }
 function trackKindText(r) {
   var o = (r.cats || []).indexOf('oval') >= 0, rd = (r.cats || []).indexOf('road') >= 0;
@@ -3547,12 +3560,14 @@ function trackKindText(r) {
 function findRowsHtml(st) {
   var rows = findTrackRows().filter(function (r) { return !(r.id && st.dirs[r.id]); });
   var lim = FOLLOW.limit || 12;
-  if (!rows.length) return '<p class="empty">' + (FOLLOW.q ? 'No track by that name. Try the town.' : 'No tracks to show yet.') + '</p>';
+  if (!rows.length) return '<p class="empty">' + (FOLLOW.q ? 'No track by that name. Try the town.' : findFiltered() ? 'No tracks match these filters. Try fewer.' : 'No tracks to show yet.') + '</p>';
   var shown = rows.slice(0, lim);
   var h = '<div class="card">' + shown.map(function (r) {
     var k = trackKindText(r), sub = [r.where, r.mi != null ? Math.round(r.mi) + ' mi' : '', k ? k.charAt(0).toUpperCase() + k.slice(1) : ''].filter(Boolean).join(' · ');
     var btn = r.id ? '<button class="btn btn-sm btn-go" type="button" onclick="followTrack(\'' + r.id + '\')"' + (FOLLOW.busy ? ' disabled' : '') + '>Follow</button>' : '';
-    return '<div class="track-row' + (FOLLOW.hi && FOLLOW.hi === r.id ? ' hi' : '') + '"><div class="tn"><b>' + esc(r.name) + '</b>'
+    // Tap a track's name: open it on the track map (/map/?t=<id>), with directions there.
+    var nm = /^[a-f0-9]{10}$/.test(r.mapId || '') ? '<a class="tmap" href="/map/?t=' + r.mapId + '" target="_blank" rel="noopener">' + esc(r.name) + '</a>' : esc(r.name);
+    return '<div class="track-row' + (FOLLOW.hi && FOLLOW.hi === r.id ? ' hi' : '') + '"><div class="tn"><b>' + nm + '</b>'
       + (r.id ? ' <span class="rd-badge">RaceDay</span>' : '') + (sub ? '<span>' + esc(sub) + '</span>' : '')
       + (r.site ? '<a class="tsite" href="' + esc(r.site) + '" target="_blank" rel="noopener">Official website</a>' : '') + '</div>' + btn + '</div>';
   }).join('') + '</div>';
@@ -3561,16 +3576,35 @@ function findRowsHtml(st) {
 }
 function rerenderFindRows() { var el = $id('findRows'); if (el) el.innerHTML = findRowsHtml(followState()); }
 function findSearch(v) { FOLLOW.q = String(v || '').slice(0, 40); FOLLOW.limit = 12; rerenderFindRows(); }
-function findCat(c) { FOLLOW.cat = c; FOLLOW.limit = 12; rerenderTracks(); }
+function findFiltered() { return !!((FOLLOW.cats || []).length || FOLLOW.st || FOLLOW.within); }
+// findCat: just this kind ('all' clears). findToggle (the chips): add or drop one kind.
+function findCat(c) { FOLLOW.cats = c === 'all' ? [] : [c]; FOLLOW.limit = 12; rerenderTracks(); }
+function findToggle(c) {
+  var a = (FOLLOW.cats || []).slice(), i = a.indexOf(c);
+  if (c === 'all') a = []; else if (i >= 0) a.splice(i, 1); else a.push(c);
+  FOLLOW.cats = a; FOLLOW.limit = 12; rerenderTracks();
+}
+function findState(v) { FOLLOW.st = /^[A-Z]{2}$/.test(v) ? v : ''; FOLLOW.limit = 12; rerenderTracks(); }
+function findWithin(v) { v = +v; FOLLOW.within = [25, 50, 100, 250].indexOf(v) >= 0 ? v : 0; FOLLOW.limit = 12; rerenderTracks(); }
+function findClear() { FOLLOW.cats = []; FOLLOW.st = ''; FOLLOW.within = 0; FOLLOW.q = ''; FOLLOW.limit = 12; rerenderTracks(); }
 function findTracksHtml(st) {
   if (FOLLOW.map == null) loadTrackMap();
   if (FOLLOW.list == null && FOLLOW.map == null) return '<p class="empty">' + (FOLLOW.loading || FOLLOW.mapLoading ? 'Loading tracks…' : 'Couldn\'t load the tracks. Check your connection.') + '</p>';
-  var spot = nearSpot(), cat = FOLLOW.cat || 'all';
-  var chip = function (c, label) { return '<button class="find-chip" type="button" aria-pressed="' + (cat === c) + '" onclick="findCat(\'' + c + '\')">' + label + '</button>'; };
+  var spot = nearSpot(), cats = FOLLOW.cats || [];
+  var chip = function (c, label) { var on = c === 'all' ? !cats.length : cats.indexOf(c) >= 0; return '<button class="find-chip" type="button" aria-pressed="' + on + '" onclick="findToggle(\'' + c + '\')">' + label + '</button>'; };
+  var states = {}; (FOLLOW.map || []).forEach(function (m) { if (m.state) states[m.state] = 1; });
+  var stOpts = '<option value="">All states</option>' + Object.keys(states).sort().map(function (k) { return '<option value="' + k + '"' + (FOLLOW.st === k ? ' selected' : '') + '>' + k + '</option>'; }).join('');
+  var wOpts = [[0, 'Any distance'], [25, 'Within 25 mi'], [50, 'Within 50 mi'], [100, 'Within 100 mi'], [250, 'Within 250 mi']].map(function (o) { return '<option value="' + o[0] + '"' + ((FOLLOW.within || 0) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
   return '<div class="find-top"><button class="btn btn-sm" type="button" onclick="findNearMe()">' + (spot ? 'Update my spot' : 'Near me') + '</button>'
     + '<span class="find-note">' + esc(FOLLOW.nearMsg || (spot ? 'Closest first' : 'RaceDay tracks first')) + '</span></div>'
     + '<input class="find-q" type="search" placeholder="Search a track or town" aria-label="Search a track or town" autocomplete="off" value="' + esc(FOLLOW.q || '') + '" oninput="findSearch(this.value)">'
+    + '<div class="find-lbl">Type <span>(pick more than one)</span></div>'
     + '<div class="find-chips">' + chip('all', 'All') + chip('oval', 'Ovals') + chip('road', 'Road courses') + chip('kart', 'Kart tracks') + chip('rental', 'Rental karts') + '</div>'
+    + '<div class="find-lbl">Location</div><div class="find-where">'
+    + '<select class="find-sel" aria-label="State" onchange="findState(this.value)">' + stOpts + '</select>'
+    + (spot ? '<select class="find-sel" aria-label="Distance" onchange="findWithin(this.value)">' + wOpts + '</select>' : '')
+    + '</div>'
+    + (findFiltered() ? '<button class="find-clear" type="button" onclick="findClear()">Clear filters</button>' : '')
     + '<div id="findRows">' + findRowsHtml(st) + '</div>'
     + '<p class="sub" style="margin:8px 0 0"><span class="rd-badge">RaceDay</span> tracks post race-night notes you can follow. <span class="dev-tag">In development</span> This list is still being built. Missing a track? <a href="/map/#add" target="_blank" rel="noopener">Add it here</a>.</p>';
 }
@@ -3628,7 +3662,7 @@ function alertsRowHtml(onHome) {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-23.v45';
+const APP_VERSION = '2026-12-23.v46';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).

@@ -92,9 +92,9 @@ const check = (name, ok, extra) => {
   const fl = await page.evaluate(() => $id('tracksSec').innerText);
   check('the map\'s tracks show even when they don\'t run RaceDay', /Farminghill Kart Club/.test(fl) && /Daytona International Speedway/.test(fl), fl.slice(0, 300));
   check('a RaceDay track on the map is badged and has Follow', await page.evaluate(() => [...document.querySelectorAll('#tracksSec .track-row')].some(r => /Farminghill Kart Club/.test(r.textContent) && /RaceDay/.test(r.textContent) && /Follow/.test(r.textContent))));
-  check('a track that isn\'t on RaceDay has no badge and no link', await page.evaluate(() => { const rows = [...document.querySelectorAll('#tracksSec .track-row')].filter(r => !/RaceDay/.test(r.textContent)); return rows.length > 100 && rows.every(r => !r.querySelector('a')); }));
+  check('a track that isn\'t on RaceDay has no badge and no link', await page.evaluate(() => { const rows = [...document.querySelectorAll('#tracksSec .track-row')].filter(r => !/RaceDay/.test(r.textContent)); return rows.length > 100 && rows.every(r => !r.querySelector('a:not(.tmap)')); }));
   check('a paid track\'s official listing shows its website (matched by listing, not name)', await page.evaluate(() => [...document.querySelectorAll('#tracksSec .track-row')].some(r => /Wide Open Acres/.test(r.textContent) && /RaceDay/.test(r.textContent) && r.querySelector('a.tsite[href="https://wideopenacres.example.com/"]'))));
-  check('a RaceDay track without a paid listing has no website', await page.evaluate(() => [...document.querySelectorAll('#tracksSec .track-row')].some(r => /Farminghill/.test(r.textContent) && !r.querySelector('a'))));
+  check('a RaceDay track without a paid listing has no website', await page.evaluate(() => [...document.querySelectorAll('#tracksSec .track-row')].some(r => /Farminghill/.test(r.textContent) && !r.querySelector('a:not(.tmap)'))));
   await page.evaluate(() => { const i = document.querySelector('#tracksSec .find-q'); i.focus(); i.value = 'farminghill'; i.dispatchEvent(new Event('input')); });
   check('search narrows the list and keeps the keyboard', await page.evaluate(() => { const rows = [...document.querySelectorAll('#findRows .track-row')]; return rows.length === 1 && /Farminghill/.test(rows[0].textContent) && document.activeElement && document.activeElement.classList.contains('find-q'); }));
   await page.evaluate(() => { findSearch(''); findCat('road'); });
@@ -103,11 +103,20 @@ const check = (name, ok, extra) => {
   check('Kart tracks shows kart tracks, not rentals', await page.evaluate(() => { const rows = [...document.querySelectorAll('#findRows .track-row')]; return rows.length > 10 && rows.every(r => /karts/i.test(r.textContent) && !/rental/i.test(r.textContent)); }));
   await page.evaluate(() => findCat('rental'));
   check('Rental karts shows only rental tracks', await page.evaluate(() => { const rows = [...document.querySelectorAll('#findRows .track-row')]; return rows.length > 10 && rows.every(r => /rental karts/i.test(r.textContent)); }));
+  await page.evaluate(() => { findCat('all'); findToggle('road'); findToggle('kart'); });
+  check('Kinds combine: Road courses + Kart tracks shows both', await page.evaluate(() => { const rows = findTrackRows(); return rows.some(r => findKindOk(r, 'road') && !r.karts) && rows.some(r => r.karts && !findKindOk(r, 'road')) && rows.every(r => findKindOk(r, 'road') || findKindOk(r, 'kart')) && document.querySelectorAll('.find-chip[aria-pressed="true"]').length === 2; }));
+  await page.evaluate(() => { findCat('kart'); findState('IN'); });
+  check('State filter: kart tracks in Indiana only, Wide Open Acres among them', await page.evaluate(() => { const rows = findTrackRows(); return rows.length > 0 && rows.every(r => r.state === 'IN' && r.karts) && rows.some(r => /Wide Open Acres/.test(r.name)); }));
+  check('Clear filters shows when filtered and resets', await page.evaluate(() => { const b = document.querySelector('#tracksSec .find-clear'); if (!b) return false; b.click(); return !FOLLOW.cats.length && !FOLLOW.st && !document.querySelector('#tracksSec .find-clear'); }));
+  check('tapping a track name opens it on the track map', await page.evaluate((id) => [...document.querySelectorAll('#tracksSec .track-row')].some(r => /Wide Open Acres/.test(r.textContent) && r.querySelector('a.tmap[href="/map/?t=' + id + '"]')), WOA.id));
   check('Find a track is marked in development and links to Add a track', await page.evaluate(() => /In development/.test($id('tracksSec').textContent) && !!document.querySelector('#tracksSec a[href="/map/#add"]')));
   await page.evaluate(() => findCat('all'));
   await page.evaluate(() => { localStorage.setItem('dv_near', JSON.stringify({ lat: 39.8, lng: -84.9 })); FOLLOW.limit = 12; rerenderTracks(); });
   const near = await page.evaluate(() => [...document.querySelectorAll('#findRows .track-row')].map(r => r.textContent));
   check('Near me sorts closest first with miles', near.length > 2 && / mi/.test(near[0]) && (() => { const mi = near.map(t => +((t.match(/(\d+) mi/) || [])[1])).filter(n => !isNaN(n)); return mi.every((m, i) => !i || m >= mi[i - 1]); })(), near.slice(0, 3).join(' | '));
+  await page.evaluate(() => findWithin(50));
+  check('Distance filter keeps only tracks within 50 miles', await page.evaluate(() => { const rows = findTrackRows(); return rows.length > 0 && rows.every(r => r.mi != null && r.mi <= 50) && !!document.querySelector('#tracksSec .find-sel[aria-label="Distance"]'); }));
+  await page.evaluate(() => findWithin(0));
   await page.evaluate(() => { localStorage.removeItem('dv_near'); delete window.__db.trackDir.f00dfeed00000001; delete window.__db.trackDir.f00dfeed00000002; FOLLOW.list = null; return loadTrackDir(true); });
 
   console.log('\n=== Followed for you ===');
@@ -156,6 +165,8 @@ const check = (name, ok, extra) => {
   await p3.selectOption('#stSel', 'ALL');
   await p3.click('.chip[data-cat="kart"]');
   check('the Kart tracks filter shows kart tracks, no rentals', await p3.evaluate(() => { const k = [...document.querySelectorAll('.trk')]; return k.length > 20 && k.every(t => !t.querySelector('.kind.rental')); }));
+  const mapSrc = fs.readFileSync(path.join(ROOT, 'map/index.html'), 'utf8');
+  check('the map opens on a track from ?t= and its popup has Directions', /\[\?&\]t=\(\[a-f0-9\]\{10\}\)/.test(mapSrc) && /openPopup/.test(mapSrc) && /google\.com\/maps\/dir\/\?api=1&destination=/.test(mapSrc));
   check('the map says it is in development', /In development/.test(await p3.textContent('header.hero')));
   const sent = [];
   await p3.route(/firebaseio\.com\/trackSubmit\//, r => { sent.push({ url: r.request().url(), body: JSON.parse(r.request().postData()) }); r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); });
