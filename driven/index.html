@@ -30,11 +30,11 @@
 /* Updates reach home-screen phones (2026-12-23): an iPhone keeps Driven in memory for days, so it never reloads.
    Coming back to the app asks for a new version; when one takes over within a few seconds of coming back (nothing
    typed yet), the page reloads once. Otherwise it reloads the next time the app comes back. */
-;(function(){var had=!!navigator.serviceWorker.controller,pending=false,back=Date.now();
+;(function(){var sw=navigator.serviceWorker;if(!sw||typeof sw.addEventListener!=='function')return;var had=!!sw.controller,pending=false,back=Date.now();
 function busy(){var a=document.activeElement;return a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);}
 navigator.serviceWorker.addEventListener('controllerchange',function(){if(!had){had=true;return;}pending=true;if(document.visibilityState==='visible'&&Date.now()-back<8000&&!busy())location.reload();});
 document.addEventListener('visibilitychange',function(){if(document.visibilityState!=='visible')return;back=Date.now();if(pending&&!busy()){location.reload();return;}
-navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update();}).catch(function(){});});})();}</script>
+try{if(typeof sw.getRegistration==='function')sw.getRegistration().then(function(r){if(r&&r.update)r.update();}).catch(function(){});}catch(e){}});})();}</script>
 <style>
   /* Finish your card (Home + Card page) */
   .fc-bar { height: 8px; border-radius: 4px; background: rgba(127,127,127,.25); overflow: hidden; margin: 10px 0 12px; }
