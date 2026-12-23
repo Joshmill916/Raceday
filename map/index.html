@@ -186,6 +186,19 @@ a{color:inherit}
 .trk .kind.road{border-color:#2f6fd6;color:#2f6fd6}
 .more{display:block;margin:22px auto 0}
 .trk a.site{display:block;margin-top:10px;font-weight:700;color:var(--clay)}
+.dev{display:inline-block;margin-left:10px;padding:2px 8px;border-radius:10px;background:#ffd23f;color:#111;font-size:.72rem;letter-spacing:.06em;vertical-align:2px}
+.devnote{margin-top:14px;font-size:.95rem;color:var(--muted)}
+.trk .kind.rental{border-color:#2e9e5b;color:#2e9e5b}
+.add-band{padding:8px 0 56px}
+.addform{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;border:1px solid var(--line);border-radius:12px;padding:22px;background:var(--paper)}
+.addform label{display:block;font-weight:700;font-size:.92rem;margin-bottom:5px}
+.addform input,.addform select,.addform textarea{width:100%;box-sizing:border-box;font:inherit;font-size:1rem;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:#111}
+.addform .wide{grid-column:1/-1}
+.addform .kinds{display:flex;gap:14px;flex-wrap:wrap}
+.addform .kinds label{display:flex;gap:6px;align-items:center;font-weight:600}
+.addform .kinds input{width:auto}
+.addform .opt{font-weight:400;color:var(--muted)}
+#addMsg{font-weight:700;margin-top:6px}
 .leaflet-popup-content{font-family:var(--body-f);font-size:.95rem}
 .leaflet-popup-content b{display:block;font-size:1.02rem}
 </style>
@@ -202,9 +215,10 @@ a{color:inherit}
 
 <header class="hero">
   <div class="wrap">
-    <div class="eyebrow"><span class="flag"></span>Free track map</div>
+    <div class="eyebrow"><span class="flag"></span>Free track map <span class="dev">In development</span></div>
     <h1>Every oval and<br><em>road course</em> in the US</h1>
-    <p class="lede">Dirt and asphalt ovals, road courses and kart tracks in all 50 states, big and small, whatever they race. Tap a pin for the track. Check with the track before you load up.</p>
+    <p class="lede">Dirt and asphalt ovals, road courses, kart tracks and rental karts in all 50 states, big and small, whatever they race. Tap a pin for the track. Check with the track before you load up.</p>
+    <p class="devnote">This map is still being built. Some tracks are missing and a few may be in the wrong category. <a href="#add">Add or fix a track</a>.</p>
   </div>
 </header>
 <div class="checker on-dark"></div>
@@ -215,6 +229,8 @@ a{color:inherit}
       <button class="chip" data-cat="ALL" aria-pressed="true">All tracks</button>
       <button class="chip" data-cat="oval" aria-pressed="false">Ovals</button>
       <button class="chip" data-cat="road" aria-pressed="false">Road courses</button>
+      <button class="chip" data-cat="kart" aria-pressed="false">Kart tracks</button>
+      <button class="chip" data-cat="rental" aria-pressed="false">Rental karts</button>
       <button class="chip" data-cat="rd" aria-pressed="false">RaceDay tracks</button>
     </div>
     <div class="tools">
@@ -222,7 +238,7 @@ a{color:inherit}
       <input id="q" type="search" placeholder="Search a track or town" aria-label="Search a track or town" autocomplete="off">
     </div>
     <div id="map" role="region" aria-label="Map of US race tracks"></div>
-    <div class="legend"><span><i style="background:#c8551e"></i>Oval</span><span><i style="background:#2f6fd6"></i>Road course</span><span><i style="background:#7a4fd0"></i>Both</span><span><i style="background:#ffd23f"></i>Runs RaceDay</span></div>
+    <div class="legend"><span><i style="background:#c8551e"></i>Oval</span><span><i style="background:#2f6fd6"></i>Road course</span><span><i style="background:#7a4fd0"></i>Both</span><span><i style="background:#2e9e5b"></i>Rental karts</span><span><i style="background:#ffd23f"></i>Runs RaceDay</span></div>
     <p class="count" id="count"></p>
     <div class="list" id="list"></div>
     <button class="btn ghost more" id="moreBtn" hidden>Show more tracks</button>
@@ -231,12 +247,32 @@ a{color:inherit}
   </div>
 </section>
 
+<section class="add-band" id="add">
+  <div class="wrap">
+    <h2 style="font-size:1.9rem;font-weight:800">Add a track</h2>
+    <p class="lede" style="margin:8px 0 18px">Your track not on the map, or in the wrong spot? Send it in. Josh checks every one and adds it, usually within a few days.</p>
+    <form class="addform" id="addForm" novalidate>
+      <div><label for="aName">Track name</label><input id="aName" maxlength="70" required autocomplete="off"></div>
+      <div><label for="aTown">Town</label><input id="aTown" maxlength="40" required autocomplete="off"></div>
+      <div><label for="aState">State</label><select id="aState" required><option value="">Pick a state</option></select></div>
+      <div class="wide"><label>What kind of track? <span class="opt">(pick all that fit)</span></label>
+        <div class="kinds"><label><input type="checkbox" value="oval"> Oval</label><label><input type="checkbox" value="road"> Road course</label>
+        <label><input type="checkbox" value="kart"> Kart track</label><label><input type="checkbox" value="rental"> Rental karts</label>
+        <label><input type="checkbox" value="indoor"> Indoor</label></div></div>
+      <div><label for="aSite">Website or Facebook page <span class="opt">(optional)</span></label><input id="aSite" maxlength="200" inputmode="url" autocomplete="off"></div>
+      <div><label for="aWho">How to reach you <span class="opt">(optional)</span></label><input id="aWho" maxlength="100" autocomplete="off" placeholder="Only if Josh has a question"></div>
+      <div class="wide"><label for="aNote">Anything else <span class="opt">(optional)</span></label><textarea id="aNote" rows="2" maxlength="300" placeholder="e.g. it's listed in the wrong town, or it closed"></textarea></div>
+      <div class="wide"><button class="btn" type="submit" id="addBtn">Send it in <span class="btn-arrow">→</span></button><p id="addMsg" role="status"></p></div>
+    </form>
+  </div>
+</section>
+
 <section class="band dark">
   <div class="wrap ask">
     <div class="box">
       <h2>Missing a track?</h2>
       <p>A lot of good tracks still aren't on the map. If your track is missing or something here is wrong, tell me and I'll add or fix it.</p>
-      <a class="btn" id="fixBtn" href="https://m.me/victoryraceday" target="_blank" rel="noopener">Tell me about a track <span class="btn-arrow">→</span></a>
+      <a class="btn" href="#add">Add a track <span class="btn-arrow">→</span></a>
     </div>
     <div class="box">
       <h2>Is this your track?</h2>
@@ -275,8 +311,8 @@ a{color:inherit}
   var rdByName={}, rdByMap={};
   function rd(t){var o=rdByMap[t.id];if(o)return o;var id=rdByName[norm(t.name)];return id?{id:id}:null;}
   function has(t,c){return (t.cats||[]).indexOf(c)>=0;}
-  function kindText(t){var o=has(t,'oval'),r=has(t,'road');return (t.indoor?'Indoor ':'')+(o&&r?'Oval + road course':r?'Road course':'Oval')+(t.surface?' · '+(t.surface==='dirt'?'dirt':'paved'):'');}
-  function color(t){if(rd(t))return '#ffd23f';var o=has(t,'oval'),r=has(t,'road');return o&&r?'#7a4fd0':r?'#2f6fd6':'#c8551e';}
+  function kindText(t){if(has(t,'rental'))return (t.indoor?'Indoor ':'')+'rental karts';var o=has(t,'oval'),r=has(t,'road');return (t.indoor?'Indoor ':'')+(o&&r?'Oval + road course':r?'Road course':'Oval')+(t.karts?' · karts':'')+(t.surface?' · '+(t.surface==='dirt'?'dirt':'paved'):'');}
+  function color(t){if(rd(t))return '#ffd23f';if(has(t,'rental'))return '#2e9e5b';var o=has(t,'oval'),r=has(t,'road');return o&&r?'#7a4fd0':r?'#2f6fd6':'#c8551e';}
   function links(t){var r=rd(t),u=r&&safeSite(r.site);return (r?'<span class="rd">RaceDay</span>':'')+(u?'<a class="site" href="'+esc(u)+'" target="_blank" rel="noopener">Official website →</a>':'')+(r?'<a class="fol" href="/driven/?follow='+r.id+'">Follow in Driven →</a>':'');}
   function popup(t){var r=rd(t),u=r&&safeSite(r.site);return '<b>'+esc(t.name)+'</b>'+esc(t.town?t.town+', ':'')+esc(t.state)+' &middot; '+esc(kindText(t))+(r?' &middot; <b>RaceDay</b>':'')+(u?'<br><a href="'+esc(u)+'" target="_blank" rel="noopener">Official website</a>':'')+(r?'<br><a href="/driven/?follow='+r.id+'">Follow in Driven</a>':'');}
   function match(t){
@@ -284,6 +320,8 @@ a{color:inherit}
     if(cat==='rd'&&!rd(t))return false;
     if(cat==='oval'&&!has(t,'oval'))return false;
     if(cat==='road'&&!has(t,'road'))return false;
+    if(cat==='kart'&&!(t.karts&&!has(t,'rental')))return false;
+    if(cat==='rental'&&!has(t,'rental'))return false;
     if(q){var n=norm(q);if(norm(t.name).indexOf(n)<0&&norm(t.town).indexOf(n)<0)return false;}
     return true;
   }
@@ -291,10 +329,10 @@ a{color:inherit}
     var shown=tracks.filter(match);
     shown.sort(function(a,b){var ra=rd(a)?0:1,rb=rd(b)?0:1;if(ra!==rb)return ra-rb;return a.state===b.state?a.name.localeCompare(b.name):a.state.localeCompare(b.state);});
     var where=st==='ALL'?'in the US':'in '+STATES[st];
-    countEl.textContent=shown.length+(shown.length===1?' track ':' tracks ')+where+(cat==='oval'?' with an oval':cat==='road'?' with a road course':cat==='rd'?' running RaceDay':'');
+    countEl.textContent=shown.length+(shown.length===1?' track ':' tracks ')+where+(cat==='oval'?' with an oval':cat==='road'?' with a road course':cat==='kart'?' for kart racing':cat==='rental'?' with rental karts':cat==='rd'?' running RaceDay':'');
     listEl.innerHTML=shown.slice(0,limit).map(function(t){var i=tracks.indexOf(t),o=has(t,'oval'),r=has(t,'road');
       return '<div class="trk"><h3>'+esc(t.name)+'</h3><div class="where">'+esc(t.town?t.town+', ':'')+esc(STATES[t.state]||t.state)+'</div>'+
-        (o?'<span class="kind'+(t.indoor?' indoor':'')+'">'+(t.indoor?'Indoor oval':'Oval')+'</span> ':'')+(r?'<span class="kind road">Road course</span> ':'')+links(t)+
+        (o?'<span class="kind'+(t.indoor?' indoor':'')+'">'+(t.indoor?'Indoor oval':'Oval')+'</span> ':'')+(r?'<span class="kind road">Road course</span> ':'')+(has(t,'rental')?'<span class="kind rental">'+(t.indoor?'Indoor rental karts':'Rental karts')+'</span> ':'')+(t.karts&&!has(t,'rental')?'<span class="kind">Karts</span> ':'')+links(t)+
         (map?'<button class="show" data-i="'+i+'">Show on map</button>':'')+'</div>';}).join('');
     moreBtn.hidden=shown.length<=limit;
     if(map){
@@ -334,6 +372,27 @@ a{color:inherit}
       render(false);
     }).catch(function(){});
   }).catch(function(){countEl.textContent='The track list did not load. Refresh to try again.';});
+  /* Add a track (2026-12-23): sent to trackSubmit/<id> (anyone can add one, nobody can read them back;
+     database.rules.json checks every field). Josh reviews them with tools/track-submissions.py. */
+  var aState=document.getElementById('aState');
+  Object.keys(STATES).sort(function(a,b){return STATES[a].localeCompare(STATES[b]);}).forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=STATES[k];aState.appendChild(o);});
+  var addForm=document.getElementById('addForm'), addMsg=document.getElementById('addMsg'), addBtn=document.getElementById('addBtn');
+  function clean(id,n){return document.getElementById(id).value.replace(/[\u0000-\u001f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,n);}
+  addForm.addEventListener('submit',function(e){
+    e.preventDefault();
+    var name=clean('aName',70),town=clean('aTown',40),state=aState.value;
+    var kinds=[].slice.call(addForm.querySelectorAll('.kinds input:checked')).map(function(x){return x.value;}).join(',');
+    if(name.length<2||town.length<2||!STATES[state]){addMsg.textContent='Add the track name, town and state.';return;}
+    var body={name:name,town:town,state:state,kinds:kinds,at:{'.sv':'timestamp'}};
+    var site=clean('aSite',200),who=clean('aWho',100),note=clean('aNote',300);
+    if(site)body.site=site; if(who)body.who=who; if(note)body.note=note;
+    var id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+    addBtn.disabled=true;addMsg.textContent='Sending…';
+    fetch('https://raceday-d32dd-default-rtdb.firebaseio.com/trackSubmit/'+id+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      .then(function(r){if(!r.ok)throw new Error(r.status);addForm.reset();addMsg.textContent='Thanks! '+name+' is on the list to add.';})
+      .catch(function(){addMsg.textContent='That didn\'t send. Check your connection and try again.';})
+      .then(function(){addBtn.disabled=false;});
+  });
 })();
 </script>
 <!-- Cloudflare Web Analytics --><script>/* skipped on devices opted out at /me/ (the owner's own testing) and on local dev/test copies */try{if(localStorage.getItem('rd_dont_count')!=='1'&&!(/^(localhost|127\.0\.0\.1|\[::1\])$|\.(localhost|test)$/.test(location.hostname)&&localStorage.getItem('rd_count_local')!=='1')){var cfb=document.createElement('script');cfb.defer=true;cfb.src='https://static.cloudflareinsights.com/beacon.min.js';cfb.setAttribute('data-cf-beacon','{"token": "07e858325a984890a4f60c1cec1942bc"}');(document.body||document.head).appendChild(cfb);}}catch(e){}/* first visit: remember where this device first came from (rd_from = "<source> <landing path>"); the apps send it with their daily open row */try{if(!localStorage.getItem('rd_from')){var rdS=location.search,rdM=/[?&](?:from|utm_source)=([^&#]+)/.exec(rdS),rdH='',rdR;try{rdH=document.referrer?new URL(document.referrer).hostname.replace(/^(www|m|l|lm|mobile)\./,''):''}catch(e){}if(rdM)rdR=decodeURIComponent(rdM[1]);else if(/[?&]fbclid=/.test(rdS))rdR='facebook';else if(/[?&]gclid=/.test(rdS))rdR='google-ads';else if(!rdH)rdR='direct';else if(rdH===location.hostname)rdR='site';else rdR=/(^|\.)(facebook\.com|fb\.com|fb\.me)$/.test(rdH)?'facebook':/instagram\.com$/.test(rdH)?'instagram':/(^|\.)google\./.test(rdH)?'google':/(youtube\.com|youtu\.be)$/.test(rdH)?'youtube':/(linkedin\.com|lnkd\.in)$/.test(rdH)?'linkedin':/bing\.com$/.test(rdH)?'bing':/web\.app$/.test(rdH)?'shared-card':rdH;localStorage.setItem('rd_from',String(rdR).toLowerCase().replace(/[^a-z0-9.\-]/g,'').slice(0,30)+' '+location.pathname.slice(0,40))}}catch(e){}</script><!-- End Cloudflare Web Analytics -->

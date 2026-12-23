@@ -214,7 +214,12 @@ profile that follows them across every RaceDay track they race at.
   what they race", no drag strips yet; a place with both is listed once in each category, `cats: ['oval','road']`), built from
   OpenStreetMap by `tools/build-us-tracks.py` (shape decides oval vs road; town from the Census gazetteer; hand-added tracks in
   `tools/tracks-extra.json`; ODbL credit on the map, keep it). `/map/`: Ovals / Road courses / RaceDay chips, state picker, search,
-  colored pins. Driven's Link page "Find a track": same list joined with trackDir (search, Ovals / Road courses, "Near me" by miles,
+  colored pins. **Rental karts** (K1, Andretti, fun-park go-karts; `RENTAL` in the builder) are their own category `cats:['rental']`,
+  never also oval/road; `karts:true` marks kart tracks (filter "Kart tracks" = karts and not rental). Marked **In development** on the
+  map, in Driven and in RaceDay 2 (Josh 12/23). **Add a track** form (`/map/#add`) PUTs `trackSubmit/<id>` over REST (create-only,
+  nobody reads, fields capped in rules; optional site / how to reach / note); review with `python3 tools/track-submissions.py`, add
+  approved ones to `tools/tracks-extra.json` and rebuild. Driven + RaceDay 2 link "Add your track" there.
+  Driven's Link page "Find a track": same list joined with trackDir (search, Ovals / Road courses / Kart tracks / Rental karts, "Near me" by miles,
   `dv_near` this phone only); RaceDay tracks get a badge + Follow. **Websites show ONLY for a track's official listing** (Josh: a
   track that buys RaceDay gets its website): RaceDay 2 Admin → Track identity → "Your track on the map" (`renderMapLink`, licensed
   only, `mapPaid()`) saves `S.settings.mapLink = {id, site}` and the license code at `trackLic/<room>` (staff write, read false);

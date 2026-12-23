@@ -77,7 +77,9 @@ const check = (name, ok, extra) => {
 
   console.log('\n=== Find a track: the map list + RaceDay badges ===');
   const mapList = JSON.parse(fs.readFileSync(path.join(ROOT, 'map/tracks.json'), 'utf8')).tracks;
-  check('the map lists hundreds of US tracks, each an oval and/or road course', mapList.length > 500 && mapList.every(t => /^[a-f0-9]{10}$/.test(t.id) && t.cats.length && t.cats.every(c => c === 'oval' || c === 'road')));
+  check('the map lists hundreds of US tracks, each an oval and/or road course, or rental', mapList.length > 500 && mapList.every(t => /^[a-f0-9]{10}$/.test(t.id) && t.cats.length && t.cats.every(c => c === 'oval' || c === 'road' || c === 'rental')));
+  check('rental tracks are their own category', mapList.some(t => /K1 Speed/.test(t.name) && t.cats.join() === 'rental') && mapList.every(t => t.cats.indexOf('rental') < 0 || t.cats.length === 1));
+  check('kart tracks are marked', mapList.filter(t => t.karts && t.cats.indexOf('rental') < 0).length > 50 && mapList.find(t => t.name === 'Wide Open Acres').karts === true);
   check('a track with several courses is listed once in each category', mapList.some(t => /Daytona International/.test(t.name) && t.cats.join() === 'oval,road'));
   check('no drag strips on the map yet', !mapList.some(t => /\bdrag/i.test(t.name)));
   const WOA = mapList.find(t => t.name === 'Wide Open Acres');
@@ -97,6 +99,11 @@ const check = (name, ok, extra) => {
   check('search narrows the list and keeps the keyboard', await page.evaluate(() => { const rows = [...document.querySelectorAll('#findRows .track-row')]; return rows.length === 1 && /Farminghill/.test(rows[0].textContent) && document.activeElement && document.activeElement.classList.contains('find-q'); }));
   await page.evaluate(() => { findSearch(''); findCat('road'); });
   check('Road courses shows only road courses', await page.evaluate(() => { const rows = [...document.querySelectorAll('#findRows .track-row')]; return rows.length > 20 && rows.every(r => /road course/i.test(r.textContent)); }));
+  await page.evaluate(() => findCat('kart'));
+  check('Kart tracks shows kart tracks, not rentals', await page.evaluate(() => { const rows = [...document.querySelectorAll('#findRows .track-row')]; return rows.length > 10 && rows.every(r => /karts/i.test(r.textContent) && !/rental/i.test(r.textContent)); }));
+  await page.evaluate(() => findCat('rental'));
+  check('Rental karts shows only rental tracks', await page.evaluate(() => { const rows = [...document.querySelectorAll('#findRows .track-row')]; return rows.length > 10 && rows.every(r => /rental karts/i.test(r.textContent)); }));
+  check('Find a track is marked in development and links to Add a track', await page.evaluate(() => /In development/.test($id('tracksSec').textContent) && !!document.querySelector('#tracksSec a[href="/map/#add"]')));
   await page.evaluate(() => findCat('all'));
   await page.evaluate(() => { localStorage.setItem('dv_near', JSON.stringify({ lat: 39.8, lng: -84.9 })); FOLLOW.limit = 12; rerenderTracks(); });
   const near = await page.evaluate(() => [...document.querySelectorAll('#findRows .track-row')].map(r => r.textContent));
@@ -144,6 +151,23 @@ const check = (name, ok, extra) => {
   await p3.selectOption('#stSel', 'IN');
   check('the state picker narrows to one state', await p3.evaluate(() => /in Indiana/.test(document.getElementById('count').textContent) && [...document.querySelectorAll('.trk .where')].every(w => /Indiana/.test(w.textContent))));
   check('the map credits OpenStreetMap for the track list', /OpenStreetMap/.test(await p3.textContent('.map-band')));
+  await p3.click('.chip[data-cat="rental"]');
+  check('the Rental karts filter shows rentals only', await p3.evaluate(() => { const k = [...document.querySelectorAll('.trk')]; return k.length > 0 && k.every(t => t.querySelector('.kind.rental')); }));
+  await p3.selectOption('#stSel', 'ALL');
+  await p3.click('.chip[data-cat="kart"]');
+  check('the Kart tracks filter shows kart tracks, no rentals', await p3.evaluate(() => { const k = [...document.querySelectorAll('.trk')]; return k.length > 20 && k.every(t => !t.querySelector('.kind.rental')); }));
+  check('the map says it is in development', /In development/.test(await p3.textContent('header.hero')));
+  const sent = [];
+  await p3.route(/firebaseio\.com\/trackSubmit\//, r => { sent.push({ url: r.request().url(), body: JSON.parse(r.request().postData()) }); r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); });
+  await p3.click('#addBtn');
+  check('Add a track asks for name, town and state first', sent.length === 0 && /name, town and state/.test(await p3.textContent('#addMsg')));
+  await p3.fill('#aName', 'Test <b>Kartway</b>'); await p3.fill('#aTown', 'Ashley'); await p3.selectOption('#aState', 'IN');
+  await p3.check('.kinds input[value="oval"]'); await p3.check('.kinds input[value="kart"]');
+  await p3.click('#addBtn'); await p3.waitForTimeout(300);
+  check('a track is sent to trackSubmit with what was picked', sent.length === 1 && /trackSubmit\/t[a-z0-9]{10,24}\.json$/.test(sent[0].url) && sent[0].body.state === 'IN' && sent[0].body.kinds === 'oval,kart' && sent[0].body.at['.sv'] === 'timestamp' && !/[<>]/.test(sent[0].body.name), JSON.stringify(sent[0]));
+  check('the sender is thanked', /Thanks!/.test(await p3.textContent('#addMsg')));
+  const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'database.rules.json'), 'utf8')).rules;
+  check('nobody can read submissions back; only new ones can be added', rules.trackSubmit.$id['.read'] === false && /!data\.exists\(\)/.test(rules.trackSubmit.$id['.write']));
 
   console.log('\n=== RaceDay 2 switch ===');
   const html = fs.readFileSync(path.join(ROOT, 'raceday2/index.html'), 'utf8');

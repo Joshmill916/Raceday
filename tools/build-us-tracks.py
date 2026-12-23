@@ -26,25 +26,31 @@ import json, math, re, sys, collections
 
 OSM, GAZ, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 EXTRA = sys.argv[4] if len(sys.argv) > 4 else None
-NAMES = sys.argv[5] if len(sys.argv) > 5 else None
+NAMES = sys.argv[5:]   # one or more name-search Overpass results
 els = json.load(open(OSM))['elements']
 
 SKIP_NAME = re.compile(r"\b(drag|dragway|dragstrip|drag strip|drag racing|pad|motocross|mx|supercross|r/?c|rc car|radio control|proving|test track|"
                        r"test course|skid ?pad|autocross|parking|paddock|pit|pits|pit lane|pitlane|service road|"
-                       r"k1 ?speed|andretti|pole position raceway|fun ?park|family fun|fun center|funplex|adventure|"
-                       r"putt|golf|arcade|entertainment|go[- ]?karts? ?(track|fun)|bumper|slot car|turn \d+|corner|"
+                       r"putt|golf|bumper|slot car|turn \d+|corner|"
                        r"esses|hairpin|straight(away)?|chicane|bridge|tunnel|bend|carousel|kink)\b", re.I)
+# Rental tracks (Josh 2026-12-23: "rental tracks should be their own category"): pay-to-drive karts, indoor or at a
+# fun park. Listed with cats ['rental'] only, never as an oval or road course.
+RENTAL = re.compile(r"\b(k1 ?speed|andretti|pole position|fun ?parks?|family fun|fun ?cent(er|re)s?|fun ?plex|funplex|fun ?zone|fun ?land|"
+                    r"fun ?world|adventures?|entertainment|amusements?|speed ?zone|go[- ]?karts?|indoor kart(ing)?|indoor speedway|"
+                    r"boomers|malibu grand prix|mountasia|celebration station|xtreme|extreme|game ?room|arcade|bowl(ing)?|"
+                    r"trampoline|play ?park|playland|family ?park)\b", re.I)
 GENERIC = set("""go kart karts karting race racing races track tracks racetrack raceway racecourse speedway motorsports motorsport motor
     sports road course oval dirt the a of at practice park circuit atv test mx small big little mini old new north south east west
-    area facility local club fun family rental county fairgrounds fairground fair complex cc indoor outdoor asphalt paved clay short long main inner outer 1 2 3 4 5 i ii""".split())
+    area facility local club fun family rental grand prix gran lemans le mans pro super mini indy county fairgrounds fairground fair complex cc indoor outdoor asphalt paved clay short long main inner outer 1 2 3 4 5 i ii""".split())
 def generic(name):  # nothing but generic words: "Go Kart Road Course", "Motorsports Track"
     return not [w for w in re.findall(r"[a-z0-9]+", name.lower().replace("'", "")) if w not in GENERIC]
-JUNK = re.compile(r"\b(gaming|fun|treasure|riptide|evoc|sheriffs?|police|academy|training|atv|quad|bmx|drift|baja|off[- ]?road|skid|pulling|tractor|truck pull|mud|bog|demolition|derby arena|go[- ]?karts?$|bumper boats|driving school|driving range)\b", re.I)
+JUNK = re.compile(r"\b(gaming|treasure|antique|cyclone|kiddie|riptide|evoc|sheriffs?|police|academy|training|atv|quad|bmx|drift|baja|off[- ]?road|skid|pulling|tractor|truck pull|mud|bog|demolition|derby arena|bumper boats|driving school|driving range)\b", re.I)
 HORSE = re.compile(r"\b(downs|race course|racecourse|casino|harness|greyhound|kennel|equine|fairgrounds race track)\b", re.I)
 SKIP_SPORT = re.compile(r"drag|motocross|rc_car|model|bmx|cycling|horse|running|athletics|equestrian", re.I)
 DIRT = {'dirt', 'clay', 'unpaved', 'ground', 'earth', 'gravel', 'compacted', 'fine_gravel', 'mud', 'sand'}
 PAVED = {'asphalt', 'paved', 'concrete', 'concrete:plates', 'paving_stones'}
 
+ORDER = {'oval': 0, 'road': 1, 'rental': 2}
 def tags(e): return e.get('tags') or {}
 def nm(e): return (tags(e).get('name') or '').strip()
 def m(a, b):  # metres between two (lat, lon)
@@ -76,7 +82,10 @@ def skipped(e):
     t = tags(e)
     if SKIP_SPORT.search(t.get('sport', '')) and not re.search(r'motor|karting|speedway', t.get('sport', '')): return True
     if 'drag' in t.get('sport', '') or t.get('raceway') in ('drag_strip', 'pit', 'pitlane', 'pit_lane'): return True
-    if t.get('indoor') == 'yes' or t.get('building') or t.get('access') == 'private' and 'test' in nm(e).lower(): return True
+    if t.get('attraction') or t.get('tourism') == 'theme_park': return True     # rides inside a theme park
+    rental = bool(nm(e) and RENTAL.search(nm(e))) or 'karting' in t.get('sport', '')
+    if (t.get('indoor') == 'yes' or t.get('building')) and not rental: return True
+    if t.get('access') == 'private' and 'test' in nm(e).lower(): return True
     if nm(e) and SKIP_NAME.search(nm(e)): return True
     if nm(e) and (JUNK.search(nm(e)) or generic(nm(e))): return True
     if nm(e) and HORSE.search(nm(e)) and not re.search(r'speedway|raceway|motor|kart', nm(e), re.I): return True   # horse tracks
@@ -266,27 +275,35 @@ for sd in seeds:
 NAME_BAD = re.compile(r"\b(historic|historical|site|lake|hill|tank|district|lot|office|inn|hotel|lodge|motel|suites|repair|barn|gatehouse|"
                       r"heliport|visitor|visitors|medical|clinic|school|church|apartments|estates|village|plaza|mobile|homes|storage|"
                       r"sales|auto|parts|supply|express|gas|fuel|llc|inc|rc|r/c|slot|downs|casino|kiddie|tomorrowland|six flags|"
-                      r"electric|indoor karting|museum|memorial|cemetery|mall|shopping|restaurant|grill|bar|saloon|toys?)\b", re.I)
+                      r"museum|memorial|cemetery|mall|shopping|restaurant|grill|bar|saloon|toys?)\b", re.I)
 NAME_OK_TAGS = lambda t: (t.get('leisure') in ('sports_centre', 'track', 'stadium', 'racetrack', 'pitch', 'park')
                           or t.get('landuse') == 'recreation_ground' or t.get('tourism') == 'attraction'
                           or re.search(r'motor|karting|speedway', t.get('sport', '')))
 if NAMES:
     have = [(f['cs'][0]['c']) for f in fac.values()]
-    for e in json.load(open(NAMES))['elements']:
+    seen_ids = set()
+    for e in [x for fn in NAMES for x in json.load(open(fn))['elements']]:
+        if (e['type'], e['id']) in seen_ids: continue
+        seen_ids.add((e['type'], e['id']))
         t = tags(e); name = nm(e)
         c = e.get('center') or ({'lat': e['lat'], 'lon': e['lon']} if 'lat' in e else None)
-        if not name or not c or not NAME_OK_TAGS(t) or t.get('amenity') or t.get('shop'): continue
+        rental = bool(RENTAL.search(name or '')) or ('karting' in t.get('sport', '') and (t.get('indoor') == 'yes' or t.get('building')))
+        if not name or not c or t.get('shop') or t.get('amenity') in ('fuel', 'car_wash', 'casino', 'school', 'place_of_worship', 'restaurant', 'fast_food', 'bar', 'pub'): continue
+        if t.get('attraction') or t.get('tourism') == 'theme_park': continue
+        if not NAME_OK_TAGS(t) and not (rental and (t.get('leisure') or t.get('amenity') or t.get('tourism') or t.get('sport') or t.get('building'))): continue
         if SKIP_NAME.search(name) or JUNK.search(name) or NAME_BAD.search(name) or generic(name) or HORSE.search(name): continue
         if SKIP_SPORT.search(t.get('sport', '')) and not re.search(r'motor|karting|speedway', t.get('sport', '')): continue
-        kinds = (['oval'] if OVAL_NAME.search(name) else []) + (['road'] if ROAD_NAME.search(name) else [])
+        if rental and not re.search(r"\b(kart|karts|karting|speedway|raceway|race|racing|grand prix|go[- ]?karts?|k1)\b", name, re.I) \
+                and 'karting' not in t.get('sport', ''): continue   # a fun park with no karts
+        kinds = ['rental'] if rental else (['oval'] if OVAL_NAME.search(name) else []) + (['road'] if ROAD_NAME.search(name) else [])
         if not kinds and re.search(r"\braceway\b", name, re.I): kinds = ['oval']   # "Xyz Raceway": mostly dirt/short-track ovals
         if not kinds: continue
         pt = (c['lat'], c['lon'])
-        if any(m(pt, h) < 800 for h in have): continue
+        if any(m(pt, h) < (300 if rental else 800) for h in have): continue
         have.append(pt)
         fk = re.sub(r'[^a-z0-9]', '', name.lower()) + '@' + str(round(pt[0], 1)) + ',' + str(round(pt[1], 1))
         if fk in fac: continue
-        fac[fk] = {'name': name, 'seed': {'tags': t}, 'cs': [{'kind': k, 'c': pt, 'len': 0, 'surface': surf([t.get('surface', '')]),
+        fac[fk] = {'name': name, 'seed': {'tags': t, 'rental': rental}, 'cs': [{'kind': k, 'c': pt, 'len': 0, 'surface': surf([t.get('surface', '')]),
                    'karts': 'karting' in t.get('sport', '') or 'kart' in name.lower()} for k in kinds]}
 
 tracks = []
@@ -296,7 +313,8 @@ for fk, f in fac.items():
     c = max(cs, key=lambda x: x['len'])['c']
     t, st = town(c)
     if not st: continue                          # outside the 50 states + DC (or offshore)
-    cats = sorted({x['kind'] for x in cs}, key=lambda k: 0 if k == 'oval' else 1)
+    cats = sorted({x['kind'] for x in cs}, key=lambda k: ORDER[k])
+    if RENTAL.search(f['name']) or (f['seed'] or {}).get('rental'): cats = ['rental']
     # A "Speedway" whose lines only read as twisty, with no road-course word in its name: trust the name (a
     # kart road course in the infield, or a sketchy mapping) and list the oval.
     if cats == ['road'] and re.search(r"\b(speedway|speedbowl|speedrome)\b", f['name'], re.I) and not ROAD_NAME.search(f['name']) \
@@ -304,12 +322,13 @@ for fk, f in fac.items():
         cats = ['oval']
     sv = [x['surface'] for x in cs if x['surface']]
     seedtags = (f['seed'] or {}).get('tags') or {}
-    karts = any(x['karts'] for x in cs) or 'karting' in seedtags.get('sport', '') or 'kart' in f['name'].lower()
+    karts = any(x['karts'] for x in cs) or 'karting' in seedtags.get('sport', '') or 'kart' in f['name'].lower() or cats == ['rental']
     rec = {'name': re.sub(r'\s+', ' ', f['name'])[:70], 'town': t[:40], 'state': st,
            'lat': round(c[0], 4), 'lng': round(c[1], 4), 'cats': cats}
     s = surf(sv) if sv else ''
     if s: rec['surface'] = s
     if karts: rec['karts'] = True
+    if cats == ['rental'] and (seedtags.get('indoor') == 'yes' or seedtags.get('building') or re.search(r"\b(k1 ?speed|indoor)\b", f['name'], re.I)): rec['indoor'] = True
     tracks.append(rec)
 
 # one listing per name+town: two OSM mappings of the same place merge their categories
@@ -318,7 +337,7 @@ for r in tracks:
     r['name'] = re.sub(r'\s*\((inner|outer|big|small|main|old|new)[^)]*\)\s*$', '', r['name'], flags=re.I).strip()
     k = re.sub(r'[^a-z0-9]', '', r['name'].lower()) + '|' + r['state'] + '|' + r['town'].lower()
     if k in merged:
-        merged[k]['cats'] = sorted(set(merged[k]['cats']) | set(r['cats']), key=lambda x: 0 if x == 'oval' else 1)
+        merged[k]['cats'] = sorted(set(merged[k]['cats']) | set(r['cats']), key=lambda x: ORDER[x])
         if r.get('karts'): merged[k]['karts'] = True
         if r.get('surface') and not merged[k].get('surface'): merged[k]['surface'] = r['surface']
     else: merged[k] = r
@@ -332,7 +351,7 @@ for r in vals:
     for o in byst[r['state']]:
         if o is r or id(o) in gone: continue
         if len(o['name']) >= 8 and r['name'].lower().startswith(o['name'].lower() + ' ') and m((r['lat'], r['lng']), (o['lat'], o['lng'])) < 3000:
-            o['cats'] = sorted(set(o['cats']) | set(r['cats']), key=lambda x: 0 if x == 'oval' else 1)
+            o['cats'] = sorted(set(o['cats']) | set(r['cats']), key=lambda x: ORDER[x])
             if r.get('karts'): o['karts'] = True
             if r.get('surface') and not o.get('surface'): o['surface'] = r['surface']
             gone.add(id(r)); break
@@ -348,7 +367,7 @@ if EXTRA:
                 or (m((r['lat'], r['lng']), (e['lat'], e['lng'])) < 1500 and words(r['name']) & words(e['name'])))]
         if near:
             r = min(near, key=lambda r: m((r['lat'], r['lng']), (e['lat'], e['lng'])))
-            r['cats'] = sorted(set(r['cats']) | set(e.get('cats', [])), key=lambda x: 0 if x == 'oval' else 1)
+            r['cats'] = sorted(set(r['cats']) | set(e.get('cats', [])), key=lambda x: ORDER[x])
             r.update({k: e[k] for k in ('name', 'town', 'lat', 'lng', 'surface', 'karts', 'indoor', 'kind', 'url') if k in e})
         else:
             tracks.append(dict(e))
@@ -360,10 +379,10 @@ for i, r in enumerate(tracks):
 out = {
     'updated': __import__('datetime').date.today().isoformat(),
     'note': 'Every oval and road course in the US from OpenStreetMap (drag strips, motocross, test tracks and rental fun parks left out). '
-            'cats: oval and/or road. Rebuild with tools/build-us-tracks.py. Which tracks run RaceDay is NOT set here: the map and Driven read it '
+            'cats: oval and/or road, or rental (pay-to-drive karts, own category). karts: a kart track. Rebuild with tools/build-us-tracks.py. Which tracks run RaceDay is NOT set here: the map and Driven read it '
             'live from trackDir (Josh 2026-12-23). Websites show only for tracks officially linked to RaceDay.',
     'license': 'Map data (c) OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0: https://www.openstreetmap.org/copyright',
-    'tracks': [{k: r[k] for k in ('id', 'name', 'town', 'state', 'lat', 'lng', 'cats', 'surface', 'karts', 'indoor', 'kind') if k in r} for r in tracks]
+    'tracks': [{k: r[k] for k in ('id', 'name', 'town', 'state', 'lat', 'lng', 'cats', 'surface', 'karts', 'indoor', 'kind') if k in r and not (k == 'surface' and r['cats'] == ['rental'])} for r in tracks]
 }
 if extra_meta.get('to_check'): out['to_check'] = extra_meta['to_check']
 json.dump(out, open(OUT, 'w'), separators=(',', ':'))

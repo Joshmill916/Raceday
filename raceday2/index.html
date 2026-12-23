@@ -872,7 +872,7 @@ const GARAGE_KEY = 'rd_garage_v2';
 const ACTIVE_TRACK_KEY = 'rd_active_track_v2';
 // Reported with every usage row and crash. The part after the dot MUST match this app's
 // sw.js CACHE number (tests/test-app-version.js) — bump both together on each release.
-const APP_VERSION = '2026-12-23.v50';
+const APP_VERSION = '2026-12-23.v51';
 const LEGAL_VERSION = '2026-06';   // bump when Terms / Privacy wording changes, so acceptances are versioned
 const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 const FIREBASE_CONFIG = {
@@ -6096,12 +6096,12 @@ function mapLoadList() {
 }
 function mapNorm(v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
 function mapFind(id) { return (MapPick.list || []).find(t => t.id === id) || null; }
-function mapCatText(t) { return (t.cats || []).map(c => c === 'road' ? 'Road course' : 'Oval').join(' + '); }
+function mapCatText(t) { return (t.cats || []).map(c => c === 'road' ? 'Road course' : c === 'rental' ? 'Rental karts' : 'Oval').join(' + ') + (t.karts && (t.cats || []).indexOf('rental') < 0 ? ' · karts' : ''); }
 function renderMapLink() {
   const el = document.getElementById('mapLinkCard');
   if (!el) return;
   const ml = S.settings.mapLink || null;
-  let h = '<h3 style="margin:0 0 4px">Your track on the map</h3>'
+  let h = '<h3 style="margin:0 0 4px">Your track on the map <span class="tiny" style="background:#ffd23f;color:#111;border-radius:5px;padding:1px 6px;font-weight:800;vertical-align:2px">In development</span></h3>'
     + '<p class="tiny" style="margin:0 0 10px">The <a href="../map/" target="_blank" rel="noopener">RaceDay track map</a> and the Driven app list every oval and road course in the US. '
     + 'Tracks that run RaceDay get the RaceDay badge, and drivers can follow them for race-night alerts.</p>';
   if (!mapPaid()) {
@@ -6123,7 +6123,7 @@ function renderMapLink() {
   h += '<div class="field" style="margin-top:8px"><label for="mapSite">Your website</label><input id="mapSite" type="url" inputmode="url" maxlength="200" placeholder="e.g. riversidespeedway.com" value="' + esc(ml && ml.site || '') + '" onchange="saveMapSite(this.value)"></div>'
     + '<p class="tiny" style="margin:0">' + (cur
       ? (ready ? 'Your listing shows your website and the RaceDay badge, for as long as your license is active.' : 'Shows once multi-device sync is on and your track has a name.')
-      : 'Pick your listing, then add your website.') + ' Not on the map? Text Josh at (260) 207-4983 and he\'ll add it.</p>'
+      : 'Pick your listing, then add your website.') + ' Not on the map? <a href="../map/#add" target="_blank" rel="noopener">Add your track</a> and Josh will put it on.</p>'
     + (cur ? '<button class="btn btn-sm btn-ghost" style="margin-top:8px" onclick="clearMapLink()">Remove my listing link</button>' : '');
   if (MapPick.err) h += '<p class="tiny" style="color:var(--pit-red)">' + esc(MapPick.err) + '</p>';
   el.innerHTML = h;
@@ -6138,7 +6138,7 @@ function mapPickRows() {
   const rows = MapPick.list.filter(t => mapNorm(t.name).includes(q) || mapNorm(t.town).includes(q)).slice(0, 8);
   box.innerHTML = rows.length ? rows.map(t => '<button class="btn btn-block" style="text-align:left;margin:4px 0;justify-content:flex-start" onclick="pickMapTrack(\'' + t.id + '\')"><span><b>'
       + esc(t.name) + '</b> <span class="tiny">' + esc([t.town, t.state].filter(Boolean).join(', ')) + ' · ' + esc(mapCatText(t)) + '</span></span></button>').join('')
-    : '<p class="tiny">No track by that name. Try the town, or text Josh to add it.</p>';
+    : '<p class="tiny">No track by that name. Try the town, or <a href="../map/#add" target="_blank" rel="noopener">add your track</a>.</p>';
 }
 function pickMapTrack(id) {
   if (!adminOk() || !mapPaid() || !/^[a-f0-9]{10}$/.test(id)) return;

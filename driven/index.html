@@ -205,6 +205,7 @@
   .track-row.hi { background: rgba(255,210,63,.12); border-radius: 10px; padding-left: 8px; padding-right: 8px; }
   .rd-badge { display:inline-block !important; font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; background:#ffd23f; color:#111; border-radius:5px; padding:1px 5px; vertical-align:2px; }
   .find-q { width:100%; box-sizing:border-box; margin:10px 0 8px; font:inherit; font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:inherit; }
+  .dev-tag { display:inline-block; font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; background:#ffd23f; color:#111; border-radius:5px; padding:1px 5px; vertical-align:1px; }
   .find-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
   .find-chip { font:inherit; font-size:13px; font-weight:700; padding:6px 12px; border-radius:16px; border:1px solid var(--line); background:transparent; color:inherit; cursor:pointer; }
   .find-chip[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
@@ -3482,9 +3483,9 @@ function loadTrackMap() {
     FOLLOW.map = (d && Array.isArray(d.tracks) ? d.tracks : []).filter(function (t) {
       return t && typeof t.name === 'string' && t.name && isFinite(t.lat) && isFinite(t.lng);
     }).map(function (t) {
-      var cats = Array.isArray(t.cats) ? t.cats.filter(function (c) { return c === 'oval' || c === 'road'; }) : [];
+      var cats = Array.isArray(t.cats) ? t.cats.filter(function (c) { return c === 'oval' || c === 'road' || c === 'rental'; }) : [];
       return { id: /^[a-f0-9]{10}$/.test(t.id || '') ? t.id : '', name: String(t.name).slice(0, 60), town: String(t.town || '').slice(0, 40),
-        state: String(t.state || '').slice(0, 2), lat: Number(t.lat), lng: Number(t.lng), cats: cats.length ? cats : ['oval'], indoor: !!t.indoor };
+        state: String(t.state || '').slice(0, 2), lat: Number(t.lat), lng: Number(t.lng), cats: cats.length ? cats : ['oval'], indoor: !!t.indoor, karts: !!t.karts };
     });
   }).catch(function () { FOLLOW.map = []; }).then(function () { FOLLOW.mapLoading = false; rerenderTracks(); });
 }
@@ -3509,13 +3510,15 @@ function findTrackRows() {
   var used = {}, rows = (FOLLOW.map || []).map(function (m) {
     var rd = (m.id && byMap[m.id]) || byName[trackNorm(m.name)];
     if (rd) used[rd.id] = true;
-    return { name: m.name, town: m.town, where: [m.town, m.state].filter(Boolean).join(', '), lat: m.lat, lng: m.lng, cats: m.cats, indoor: m.indoor,
+    return { name: m.name, town: m.town, where: [m.town, m.state].filter(Boolean).join(', '), lat: m.lat, lng: m.lng, cats: m.cats, indoor: m.indoor, karts: m.karts,
       id: rd ? rd.id : '', site: rd ? rd.site : '' };
   });
   dir.forEach(function (t) { if (!used[t.id]) rows.push({ name: t.name, town: '', where: '', id: t.id, site: t.site, cats: [] }); });
   var q = trackNorm(FOLLOW.q), cat = FOLLOW.cat || 'all';
   rows = rows.filter(function (r) {
-    if (cat !== 'all' && (r.cats || []).indexOf(cat) < 0) return false;
+    var rental = (r.cats || []).indexOf('rental') >= 0;
+    if (cat === 'kart') { if (!r.karts || rental) return false; }
+    else if (cat !== 'all' && (r.cats || []).indexOf(cat) < 0) return false;
     return !q || trackNorm(r.name).indexOf(q) >= 0 || trackNorm(r.town).indexOf(q) >= 0;
   });
   var spot = nearSpot();
@@ -3529,7 +3532,8 @@ function findTrackRows() {
 }
 function trackKindText(r) {
   var o = (r.cats || []).indexOf('oval') >= 0, rd = (r.cats || []).indexOf('road') >= 0;
-  return !o && !rd ? '' : (r.indoor ? 'Indoor ' : '') + (o && rd ? 'oval + road course' : rd ? 'road course' : 'oval');
+  if ((r.cats || []).indexOf('rental') >= 0) return (r.indoor ? 'Indoor ' : '') + 'rental karts';
+  return !o && !rd ? '' : (r.indoor ? 'Indoor ' : '') + (o && rd ? 'oval + road course' : rd ? 'road course' : 'oval') + (r.karts ? ', karts' : '');
 }
 // The list part only, so typing in the search box never loses the keyboard.
 function findRowsHtml(st) {
@@ -3558,9 +3562,9 @@ function findTracksHtml(st) {
   return '<div class="find-top"><button class="btn btn-sm" type="button" onclick="findNearMe()">' + (spot ? 'Update my spot' : 'Near me') + '</button>'
     + '<span class="find-note">' + esc(FOLLOW.nearMsg || (spot ? 'Closest first' : 'RaceDay tracks first')) + '</span></div>'
     + '<input class="find-q" type="search" placeholder="Search a track or town" aria-label="Search a track or town" autocomplete="off" value="' + esc(FOLLOW.q || '') + '" oninput="findSearch(this.value)">'
-    + '<div class="find-chips">' + chip('all', 'All') + chip('oval', 'Ovals') + chip('road', 'Road courses') + '</div>'
+    + '<div class="find-chips">' + chip('all', 'All') + chip('oval', 'Ovals') + chip('road', 'Road courses') + chip('kart', 'Kart tracks') + chip('rental', 'Rental karts') + '</div>'
     + '<div id="findRows">' + findRowsHtml(st) + '</div>'
-    + '<p class="sub" style="margin:8px 0 0"><span class="rd-badge">RaceDay</span> tracks post race-night notes you can follow. Every oval and road course in the US is here. Missing one? <a href="/map/" target="_blank" rel="noopener">See the map</a> and tell us.</p>';
+    + '<p class="sub" style="margin:8px 0 0"><span class="rd-badge">RaceDay</span> tracks post race-night notes you can follow. <span class="dev-tag">In development</span> This list is still being built. Missing a track? <a href="/map/#add" target="_blank" rel="noopener">Add it here</a>.</p>';
 }
 // ?follow=<dirId> (from the map's "Follow in Driven"): open the list with that track marked. The tap
 // on Follow stays the driver's own (the phone asks about alerts only from a tap).
@@ -3616,7 +3620,7 @@ function alertsRowHtml(onHome) {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-23.v43';
+const APP_VERSION = '2026-12-23.v44';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
