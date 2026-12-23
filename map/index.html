@@ -168,6 +168,8 @@ a{color:inherit}
 .trk .kind{display:inline-block;font-family:var(--mono);font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;
   padding:2px 8px;border-radius:12px;border:1px solid var(--line);margin-top:10px}
 .trk .kind.indoor{border-color:var(--clay);color:var(--clay)}
+.trk .rd{display:inline-block;margin-left:6px;font-family:var(--mono);font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;background:#ffd23f;color:#111;border-radius:4px;padding:2px 6px}
+.trk .fol{display:inline-block;margin-top:6px;font-weight:700}
 .trk a.go{display:block;margin-top:12px;font-weight:700;color:var(--clay)}
 .trk button.show{margin-top:8px;background:none;border:0;padding:0;font:inherit;font-size:.88rem;color:var(--muted);text-decoration:underline;cursor:pointer}
 .ask{display:grid;grid-template-columns:1fr 1fr;gap:22px}
@@ -249,14 +251,21 @@ a{color:inherit}
   function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function safeUrl(u){return /^https:\/\//.test(u||'')?u:'';}
   function linkLabel(u){return /facebook\.com/.test(u)?'Facebook page':'Website';}
-  function popup(t){var u=safeUrl(t.url);return '<b>'+esc(t.name)+'</b>'+esc(t.town)+', '+esc(t.state)+' &middot; '+esc(t.kind)+(u?'<br><a href="'+esc(u)+'" target="_blank" rel="noopener">'+linkLabel(u)+'</a>':'');}
+  /* RaceDay tracks (Josh, 2026-12-23: "If a track uses Raceday you can list it"): the public list
+     trackDir (name per track, kept by the server) is read once; a track whose name matches gets a
+     RaceDay badge and "Follow in Driven" (/driven/?follow=<id>). Fails quietly: the map works without it. */
+  var rdByName={};
+  function norm(n){return String(n||'').toLowerCase().replace(/&/g,'and').replace(/[^a-z0-9]/g,'');}
+  function rdId(t){var id=rdByName[norm(t.name)];return /^[a-f0-9]{16}$/.test(id||'')?id:'';}
+  function popup(t){var u=safeUrl(t.url),id=rdId(t);return '<b>'+esc(t.name)+'</b>'+esc(t.town)+', '+esc(t.state)+' &middot; '+esc(t.kind)+(id?' &middot; <b>RaceDay</b>':'')+(u?'<br><a href="'+esc(u)+'" target="_blank" rel="noopener">'+linkLabel(u)+'</a>':'')+(id?'<br><a href="/driven/?follow='+id+'">Follow in Driven</a>':'');}
   function render(){
     var shown=tracks.filter(function(t){return state==='ALL'||t.state===state;});
     shown.sort(function(a,b){return a.state===b.state?a.name.localeCompare(b.name):a.state.localeCompare(b.state);});
     countEl.textContent=shown.length+(shown.length===1?' track':' tracks')+(state==='ALL'?' on the map':' in '+STATES[state]);
     listEl.innerHTML=shown.map(function(t){var i=tracks.indexOf(t),u=safeUrl(t.url);
       return '<div class="trk"><h3>'+esc(t.name)+'</h3><div class="where">'+esc(t.town)+', '+esc(t.state)+'</div>'+
-        '<span class="kind'+(/indoor/i.test(t.kind)?' indoor':'')+'">'+esc(t.kind)+'</span>'+
+        '<span class="kind'+(/indoor/i.test(t.kind)?' indoor':'')+'">'+esc(t.kind)+'</span>'+(rdId(t)?'<span class="rd">RaceDay</span>':'')+
+        (rdId(t)?'<br><a class="fol" href="/driven/?follow='+rdId(t)+'">Follow in Driven →</a>':'')+
         (u?'<a class="go" href="'+esc(u)+'" target="_blank" rel="noopener">'+linkLabel(u)+' →</a>':'')+
         (map?'<button class="show" data-i="'+i+'">Show on map</button>':'')+'</div>';}).join('');
     if(map){
@@ -281,6 +290,12 @@ a{color:inherit}
       markers=tracks.map(function(t){return L.marker([t.lat,t.lng],{title:t.name}).bindPopup(popup(t));});
     } else { document.getElementById('map').style.display='none'; }
     render();
+    fetch('https://raceday-d32dd-default-rtdb.firebaseio.com/trackDir.json').then(function(r){return r.json();}).then(function(dir){
+      if(!dir||typeof dir!=='object')return;
+      Object.keys(dir).forEach(function(k){var v=dir[k];if(/^[a-f0-9]{16}$/.test(k)&&v&&typeof v.name==='string')rdByName[norm(v.name)]=k;});
+      if(markers.length)markers.forEach(function(m,i){m.setPopupContent(popup(tracks[i]));});
+      render();
+    }).catch(function(){});
   }).catch(function(){countEl.textContent='The track list did not load. Refresh to try again.';});
 })();
 </script>

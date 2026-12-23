@@ -201,6 +201,11 @@
   .track-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
   .track-row:first-child { border-top: none; }
   .track-row .tn { font-size: 14px; }
+  .track-row .tn span { display:block; }
+  .track-row.hi { background: rgba(255,210,63,.12); border-radius: 10px; padding-left: 8px; padding-right: 8px; }
+  .rd-badge { display:inline-block !important; font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; background:#ffd23f; color:#111; border-radius:5px; padding:1px 5px; vertical-align:2px; }
+  .find-top { display:flex; align-items:center; gap:10px; margin:0 0 10px; }
+  .find-note { font-size:13px; opacity:.75; }
   .track-row .tn b { display: block; }
   .track-row .tn span { color: var(--muted); font-size: 12px; }
 
@@ -3293,7 +3298,7 @@ function pushSync() {
    dv_follow = {dirs: {dirId: {name, auto}}, off: [dirIds unfollowed by hand, never auto-followed again],
    sid, saved: [dirIds saved with that sid]}. Same subscription as cheer alerts; iPhone needs Driven on
    the home screen first (Apple's rule). */
-var FOLLOW = { list: null, loading: false, busy: false, msg: '' };
+var FOLLOW = { list: null, loading: false, busy: false, msg: '', map: null, mapLoading: false, nearMsg: '', showAll: false, hi: '' };
 function followState() {
   var st = null; try { st = JSON.parse(localStorage.getItem('dv_follow') || 'null'); } catch (e) {}
   st = st && typeof st === 'object' ? st : {};
@@ -3448,18 +3453,89 @@ function tracksInner() {
   } else {
     h += '<p class="empty">Not following any tracks yet.</p>';
   }
-  var list = FOLLOW.list;
-  h += '<div class="slbl" style="margin-top:16px">RaceDay tracks</div>';
-  if (list == null) h += '<p class="empty">' + (FOLLOW.loading ? 'Loading tracks…' : 'Couldn\'t load the tracks. Check your connection.') + '</p>';
-  else {
-    var rest = list.filter(function (t) { return !st.dirs[t.id]; });
-    h += rest.length ? '<div class="card">' + rest.map(function (t) {
-      return '<div class="track-row"><div class="tn"><b>' + esc(t.name) + '</b></div>'
-        + '<button class="btn btn-sm btn-go" type="button" onclick="followTrack(\'' + t.id + '\')"' + (FOLLOW.busy ? ' disabled' : '') + '>Follow</button></div>';
-    }).join('') + '</div>'
-    : '<p class="empty">' + (list.length ? 'You follow every RaceDay track.' : 'No RaceDay tracks yet.') + '</p>';
-  }
+  h += '<div class="slbl" style="margin-top:16px">Find a track</div>' + findTracksHtml(st);
   return h;
+}
+/* Find a track (2026-12-23): the track map's list (/map/tracks.json: name, town, state, lat/lng, page)
+   joined with the RaceDay tracks (trackDir) by name. RaceDay tracks are marked and have Follow; the
+   rest link to their own page. "Near me" asks the phone where it is once and sorts by distance; the
+   spot stays on this phone only (dv_near, rounded to ~7 miles), never sent anywhere. Josh, 12/23:
+   "If a track uses Raceday you can list it." */
+function trackNorm(n) { return String(n || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, ''); }
+function loadTrackMap() {
+  if (FOLLOW.map || FOLLOW.mapLoading) return;
+  FOLLOW.mapLoading = true;
+  fetch('../map/tracks.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (d) {
+    FOLLOW.map = (d && Array.isArray(d.tracks) ? d.tracks : []).filter(function (t) {
+      return t && typeof t.name === 'string' && t.name && isFinite(t.lat) && isFinite(t.lng);
+    }).map(function (t) {
+      return { name: String(t.name).slice(0, 60), town: String(t.town || '').slice(0, 40), state: String(t.state || '').slice(0, 2),
+        lat: Number(t.lat), lng: Number(t.lng), url: /^https:\/\//.test(t.url || '') ? String(t.url) : '' };
+    });
+  }).catch(function () { FOLLOW.map = []; }).then(function () { FOLLOW.mapLoading = false; rerenderTracks(); });
+}
+function nearSpot() { try { var v = JSON.parse(localStorage.getItem('dv_near') || 'null'); return v && isFinite(v.lat) && isFinite(v.lng) ? v : null; } catch (e) { return null; } }
+function findNearMe() {
+  if (!navigator.geolocation) { FOLLOW.nearMsg = 'This phone can\'t share its location. The list is sorted by name.'; rerenderTracks(); return; }
+  FOLLOW.nearMsg = 'Finding tracks near you…'; rerenderTracks();
+  navigator.geolocation.getCurrentPosition(function (p) {
+    var spot = { lat: Math.round(p.coords.latitude * 10) / 10, lng: Math.round(p.coords.longitude * 10) / 10 };
+    try { localStorage.setItem('dv_near', JSON.stringify(spot)); } catch (e) {}
+    FOLLOW.nearMsg = ''; FOLLOW.showAll = false; rerenderTracks();
+  }, function () { FOLLOW.nearMsg = 'Location is off for Driven, so the list is sorted by name.'; rerenderTracks(); }, { timeout: 15000, maximumAge: 3600000 });
+}
+function milesBetween(a, b) {
+  var r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+  var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 3959 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+}
+function findTrackRows() {
+  var dir = FOLLOW.list || [], byName = {};
+  dir.forEach(function (t) { byName[trackNorm(t.name)] = t; });
+  var used = {}, rows = (FOLLOW.map || []).map(function (m) {
+    var rd = byName[trackNorm(m.name)];
+    if (rd) used[rd.id] = true;
+    return { name: m.name, where: [m.town, m.state].filter(Boolean).join(', '), lat: m.lat, lng: m.lng, url: m.url, id: rd ? rd.id : '' };
+  });
+  dir.forEach(function (t) { if (!used[t.id]) rows.push({ name: t.name, where: '', id: t.id, url: '' }); });
+  var spot = nearSpot();
+  rows.forEach(function (r) { r.mi = spot && isFinite(r.lat) ? milesBetween(spot, r) : null; });
+  rows.sort(function (a, b) {
+    if (spot && (a.mi != null || b.mi != null)) { if (a.mi == null) return 1; if (b.mi == null) return -1; return a.mi - b.mi; }
+    if (!!a.id !== !!b.id) return a.id ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+  return rows;
+}
+function findTracksHtml(st) {
+  if (FOLLOW.map == null) loadTrackMap();
+  if (FOLLOW.list == null && FOLLOW.map == null) return '<p class="empty">' + (FOLLOW.loading || FOLLOW.mapLoading ? 'Loading tracks…' : 'Couldn\'t load the tracks. Check your connection.') + '</p>';
+  var rows = findTrackRows().filter(function (r) { return !(r.id && st.dirs[r.id]); });
+  var spot = nearSpot(), LIMIT = 12;
+  var h = '<div class="find-top"><button class="btn btn-sm" type="button" onclick="findNearMe()">' + (spot ? 'Update my spot' : 'Near me') + '</button>'
+    + '<span class="find-note">' + esc(FOLLOW.nearMsg || (spot ? 'Closest first' : 'RaceDay tracks first')) + '</span></div>';
+  if (!rows.length) return h + '<p class="empty">No tracks to show yet.</p>';
+  var shown = FOLLOW.showAll ? rows : rows.slice(0, LIMIT);
+  h += '<div class="card">' + shown.map(function (r) {
+    var sub = [r.where, r.mi != null ? Math.round(r.mi) + ' mi' : ''].filter(Boolean).join(' · ');
+    var btn = r.id
+      ? '<button class="btn btn-sm btn-go" type="button" onclick="followTrack(\'' + r.id + '\')"' + (FOLLOW.busy ? ' disabled' : '') + '>Follow</button>'
+      : (r.url ? '<a class="btn btn-sm" href="' + esc(r.url) + '" target="_blank" rel="noopener">Page</a>' : '');
+    return '<div class="track-row' + (FOLLOW.hi && FOLLOW.hi === r.id ? ' hi' : '') + '"><div class="tn"><b>' + esc(r.name) + '</b>'
+      + (r.id ? ' <span class="rd-badge">RaceDay</span>' : '') + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div>' + btn + '</div>';
+  }).join('') + '</div>';
+  if (rows.length > shown.length) h += '<button class="btn btn-block" type="button" style="margin-top:8px" onclick="FOLLOW.showAll=true;rerenderTracks()">Show all ' + rows.length + ' tracks</button>';
+  h += '<p class="sub" style="margin:8px 0 0"><span class="rd-badge">RaceDay</span> tracks post race-night notes you can follow. Missing a track? <a href="/map/" target="_blank" rel="noopener">See the map</a> and tell us.</p>';
+  return h;
+}
+// ?follow=<dirId> (from the map's "Follow in Driven"): open the list with that track marked. The tap
+// on Follow stays the driver's own (the phone asks about alerts only from a tap).
+function handleFollowParam() {
+  var m = location.search.match(/[?&]follow=([a-f0-9]{16})(&|$)/);
+  if (!m) return;
+  FOLLOW.hi = m[1];
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (P) openTracks();
 }
 function followAlertsRow(ids, st) {
   var m = FOLLOW.msg;
@@ -3506,7 +3582,7 @@ function alertsRowHtml(onHome) {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-23.v41';
+const APP_VERSION = '2026-12-23.v42';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
@@ -3613,6 +3689,7 @@ if (!P) { openOnboarding(); } else { nav('home'); }
 pingOpen();
 handleBootParams();
 handleRestoreParam();
+handleFollowParam();
 syncFromPublished().then(function (took) { if (!took) checkPublishedFresh(); goLiveNow(); });
 offerSecureMove();
 autoLive();
