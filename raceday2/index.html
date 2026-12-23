@@ -872,7 +872,7 @@ const GARAGE_KEY = 'rd_garage_v2';
 const ACTIVE_TRACK_KEY = 'rd_active_track_v2';
 // Reported with every usage row and crash. The part after the dot MUST match this app's
 // sw.js CACHE number (tests/test-app-version.js) — bump both together on each release.
-const APP_VERSION = '2026-12-23.v51';
+const APP_VERSION = '2026-12-23.v52';
 const LEGAL_VERSION = '2026-06';   // bump when Terms / Privacy wording changes, so acceptances are versioned
 const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 const FIREBASE_CONFIG = {
@@ -6176,7 +6176,8 @@ function drivenListHtml() {
     + '<span><b>Send race notes to phones that follow this track on Driven</b></span></label>'
     + '<p class="tiny" style="margin:4px 0 0">' + (on
       ? (syncOn() && S.track.name ? 'Your track is listed in the Driven app. Drivers who follow it get each note as an alert, even with the phone locked.'
-        : 'Turns on once multi-device sync is on and your track has a name (Admin → Track identity).')
+        : !syncOn() ? 'Not listed yet: <a href="#" onclick="admOpen(\'sync\');return false">turn on Multi-device sync</a> and your track shows in Driven, where drivers can follow it.'
+        : 'Not listed yet: <a href="#" onclick="admOpen(\'track\');return false">add your track\'s name</a> (Admin → Track identity).')
       : 'Off: your track isn\'t listed in Driven and notes stay on the TV and open phones only.') + '</p></div>';
 }
 function setDrivenList(on) {
@@ -9721,9 +9722,39 @@ function renderAdmin() {
     + '<div class="adm-search"><input type="text" id="admSearchInput" placeholder="Search settings — try “invert” or “b-main”" '
     + 'value="' + esc(UI.admQuery) + '" oninput="admSearch(this.value)"></div>'
     + '<div id="admSearchResults"></div>'
+    + drivenInviteHtml()
     + '<div id="admDoors">' + ADMIN_DOORS.map(admDoorCard).join('') + '</div>';
   renderAdminSearch();
 }
+
+/* Get on Driven (2026-12-23): a track is listed in the Driven app (Find a track, Follow, race-note alerts on
+   locked phones) only once Multi-device sync is on and it has a name; tracks didn't know (Wide Open Acres,
+   Farminghill). Admin home says so until both are done. "Not now" hides it 14 days on this device. Never in
+   the demo, a demo room, or when the track switched Driven listing off (Schedule & notes). */
+const DV_INVITE_HIDE = 'rd_dv_invite_hide';
+function drivenInviteStep() {
+  if (S.demo || demoRoom() || S.settings.drivenList === false) return '';
+  if (!syncOn()) return 'sync';
+  if (!String((S.track && S.track.name) || '').trim()) return 'name';
+  return '';
+}
+function drivenInviteHtml() {
+  const step = drivenInviteStep();
+  if (!step) return '';
+  if (step === 'sync' && Date.now() - (+localStorage.getItem(DV_INVITE_HIDE) || 0) < 14 * 86400000) return '';
+  return '<div class="card dv-invite" id="dvInvite" style="border:2px solid var(--accent, #2f6fd6);margin-bottom:18px">'
+    + '<h3 style="margin:0 0 6px">Get your track on Driven</h3>'
+    + '<p class="sub" style="margin:0 0 10px">Drivers use the free Driven app to find tracks and follow them. A track that follows you gets your race notes '
+    + '(rainouts, schedule changes, "heats in 10") as an alert, even with the phone locked. '
+    + (step === 'sync' ? '<b>Your track isn\'t listed yet: turn on Multi-device sync to get listed.</b>'
+      : '<b>Sync is on. Add your track\'s name and you\'re listed.</b>') + '</p>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
+    + (step === 'sync' ? '<button class="btn btn-primary" onclick="admOpen(\'sync\')">Turn on sync</button>'
+        + '<button class="btn" onclick="drivenInviteLater()">Not now</button>'
+      : '<button class="btn btn-primary" onclick="admOpen(\'track\')">Add your track\'s name</button>')
+    + '</div></div>';
+}
+function drivenInviteLater() { try { localStorage.setItem(DV_INVITE_HIDE, String(Date.now())); } catch (e) {} renderAdmin(); }
 
 function admDoorCard(door) {
   const secs = ADMIN_SECTIONS.filter(s => s.door === door.id);

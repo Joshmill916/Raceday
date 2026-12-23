@@ -38,6 +38,19 @@ const check = (n, ok, x) => { if (ok) { pass++; console.log('  ✅ ' + n); } els
   await p.evaluate(id => pickMapTrack(id), WOA.id);
   check('picking is refused without a license', await p.evaluate(() => !S.settings.mapLink));
 
+  console.log('— Get your track on Driven (Admin home) —');
+  const inv = await p.evaluate(() => { window.__demo = S.demo; S.demo = false; localStorage.removeItem('rd_dv_invite_hide'); admHome();
+    const c = document.getElementById('dvInvite'); return c ? c.textContent : ''; });
+  check('sync off: Admin home says the track isn\'t on Driven and offers Turn on sync', /Get your track on Driven/.test(inv) && /turn on Multi-device sync/.test(inv) && /Turn on sync/.test(inv), inv.slice(0, 200));
+  check('Not now hides it on this device', await p.evaluate(() => { drivenInviteLater(); return !document.getElementById('dvInvite'); }));
+  const inv2 = await p.evaluate(() => { localStorage.removeItem('rd_dv_invite_hide'); window.__sync = syncOn; syncOn = () => true; S.track.name = ''; admHome();
+    const c = document.getElementById('dvInvite'); return c ? c.textContent : ''; });
+  check('sync on but no name: asks for the track name', /Add your track's name/.test(inv2), inv2.slice(0, 200));
+  check('sync on + named: no card', await p.evaluate(() => { S.track.name = 'Wide Open Acres'; admHome(); return !document.getElementById('dvInvite'); }));
+  check('never in the demo or when Driven listing is switched off', await p.evaluate(() => {
+    syncOn = window.__sync; S.track.name = 'Wide Open Acres'; S.settings.drivenList = false; admHome(); const a = !document.getElementById('dvInvite');
+    delete S.settings.drivenList; S.demo = true; admHome(); const b = !document.getElementById('dvInvite'); S.demo = window.__demo; return a && b; }));
+
   console.log('— licensed track —');
   await p.evaluate(() => {
     window.__w = [];
