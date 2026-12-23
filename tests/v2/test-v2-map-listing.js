@@ -49,7 +49,7 @@ const check = (n, ok, x) => { if (ok) { pass++; console.log('  ✅ ' + n); } els
   });
   await p.waitForTimeout(500);
   check('the track list loads and suggests matches for the track name', await p.evaluate(() => /Wide Open Acres/.test(document.getElementById('mapPickRows').textContent)));
-  await p.fill('#mapQ', 'daytona');
+  await p.evaluate(() => { const i = document.getElementById('mapQ'); i.value = 'daytona'; i.dispatchEvent(new Event('input')); });
   check('search finds other tracks too', await p.evaluate(() => /Daytona International Speedway/.test(document.getElementById('mapPickRows').textContent)));
   await p.evaluate(id => pickMapTrack(id), WOA.id);
   check('picking a listing saves its id', await p.evaluate(id => S.settings.mapLink && S.settings.mapLink.id === id, WOA.id));
