@@ -154,6 +154,32 @@
     },
     "pushState": { ".read": false, ".write": false },
     "trackDir": { ".read": true, ".write": false },
+    "trackSubmit": {
+      "$id": {
+        ".read": false,
+        ".write": "!data.exists() && newData.exists() && $id.matches(/^t[a-z0-9]{10,24}$/)",
+        ".validate": "newData.hasChildren(['name', 'town', 'state', 'kinds', 'at'])",
+        "name": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 70" },
+        "town": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 40" },
+        "state": { ".validate": "newData.isString() && newData.val().matches(/^[A-Z]{2}$/)" },
+        "kinds": { ".validate": "newData.isString() && newData.val().matches(/^((oval|road|kart|rental|indoor)(,(oval|road|kart|rental|indoor))*)?$/) && newData.val().length <= 40" },
+        "site": { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "who": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "note": { ".validate": "newData.isString() && newData.val().length <= 300" },
+        "at": { ".validate": "newData.val() == now" },
+        "$other": { ".validate": false }
+      }
+    },
+    "trackLic": {
+      "$key": {
+        ".read": false,
+        ".write": "auth != null && root.child('trackStaff').child($key).child(auth.uid).exists()",
+        ".validate": "newData.hasChildren(['code', 'at']) && newData.child('code').isString() && newData.child('code').val().length <= 40 && newData.child('at').isNumber()",
+        "code": { ".validate": true },
+        "at": { ".validate": true },
+        "$other": { ".validate": false }
+      }
+    },
     "trackFollow": {
       "$dir": {
         ".read": false,
