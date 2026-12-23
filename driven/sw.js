@@ -28,7 +28,8 @@ self.addEventListener('fetch', e => {
   if (isDoc) {
     e.respondWith(
       // cache: 'no-cache' asks the server every time (GitHub Pages lets browsers reuse a page for 10 minutes)
-      fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return r; })
+      // (a Request built from the page request keeps its redirect handling, so /driven → /driven/ still works).
+      fetch(new Request(req, { cache: 'no-cache' })).then(r => { if (r.ok && r.type === 'basic') { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); } return r; })
                 .catch(() => caches.match('./index.html').then(m => m || caches.match('./')))
     );
   } else {
