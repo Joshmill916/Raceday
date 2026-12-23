@@ -234,6 +234,12 @@ profile that follows them across every RaceDay track they race at.
   profileTracks + results (last 120 days), card changes since following (`dfolCardSig`). Fan mode (`dv_fan`, `startFan`/
   `renderFan`): "I don't race" on the welcome screen, no card, Following + Find a track; making a card keeps follows.
   No comments/messages on purpose (kids). Phase 2 = locked-phone alerts (server), on by default. Guard: `tests/test-driven-follow-drivers.js`
+  **Find by name** (same day; Josh: on for 18+, off under 18): the card's `find` = its link code when `driverFindable(d)`
+  (`d.findMe` if the driver chose, else age < 18 = off; no age = on), '' when not; Settings "Let people find me by name".
+  Server `driverDirSync` (functions/lib/driverDir.js) keeps `driverDir/<pid>` = {n, num, code, tr, k, l, at} only when
+  profiles_short/<find> is that driver (never hometown/age/photo). Rules: write false; read only as an orderByChild k|l query
+  with limitToFirst <= 10. Driven's box takes a name or code (`dfolSearch`). **Deploy database+functions BEFORE the app**
+  (card rules refuse an unknown `find` key).
 - **Driver pages easier to reach** (2026-12-23): short address `victoryraceday.com/d/CODE` (root `404.html` forwards a link code
   to `/d/?CODE`, anything else is a not-found page with a code box); Driven Home shows "Your page" with Copy (`pageAddrHtml`) and
   links to the guides and Find a driver; `/drivers/#find` has a Find a driver box. Guard: `tests/test-driven-follow.js`
