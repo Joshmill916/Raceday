@@ -266,5 +266,36 @@
    "karts": true,
    "url": "https://www.facebook.com/bohmersrt66raceway"
   }
- ]
+ ],
+ "drop": [
+  "AZ|Competition Ridge",
+  "AZ|Return Road",
+  "AZ|The Chute",
+  "CA|110 cc Track",
+  "CA|70 cc Track",
+  "CA|Pitchess Emergency Vehicle Operations Center",
+  "CA|Runway Road",
+  "CA|Thermal Club",
+  "CO|Main Draw Off-Highway Vehicle",
+  "CO|Mechanics Row",
+  "CO|Starting Area",
+  "FL|Commander",
+  "FL|ConQuest",
+  "GA|Herrin Compound",
+  "MA|Canobie 500",
+  "MI|Automated Durability Road",
+  "MI|Evaluation and Handling Road",
+  "MI|GM Black Lake",
+  "MI|Lateral Load Road",
+  "MI|The Seven Sisters",
+  "MI|Thumb Area Motocorss",
+  "MI|Tortuous Roads",
+  "NJ|Thunderbolt",
+  "PA|Starting Line",
+  "TX|H",
+  "WI|Grandstand Area"
+ ],
+ "rename": {
+  "NJ|Lightning": "New Jersey Motorsports Park"
+ }
 }
