@@ -126,5 +126,13 @@ const sub = e => ({ e, k: 'p256', a: 'auth', at: NOW - 1000 });
     await tp.onTrackWrite({ db: db3, send: sender(), room, now: NOW, salt: SALT });
     ok('a bad map id is ignored', !db3.data.trackDir[id].map && !db3.data.trackDir[id].site);
   }
+  console.log('=== the sweep lists tracks that never changed ===');
+  {
+    const db = fakeDb({ trackOwner: { TRACK: 'uid1', DEMO1: 'uid2' }, tracks: { TRACK: { settings: settings({}), track: JSON.stringify({ id: 'track_sm76hpffb4p4', name: 'Wide Open Acres' }) }, DEMO1: { settings: settings({}), track: track('Demo') } } });
+    const out = await tp.sweepAll({ db, send: sender(), now: NOW, salt: '' });
+    const wid = tp.dirId('track_sm76hpffb4p4');
+    ok('an owned room is listed by the sweep', out.TRACK === 'listed' && db.data.trackDir[wid].name === 'Wide Open Acres');
+    ok('demo rooms stay off', out.DEMO1 === 'unlisted' && Object.keys(db.data.trackDir).length === 1);
+  }
   console.log(`\n==== ${pass} passed ====`);
 })().catch(e => { console.error('❌', e.message); process.exit(1); });

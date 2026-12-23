@@ -160,4 +160,17 @@ async function onTrackWrite({ db, send, room, now, salt }) {
   return ok ? 'sent' : 'no-followers';
 }
 
-module.exports = { licPaid, cleanSite, officialListing, OWNER_TEST_NAMES, NOTE_MAX_AGE, DIR_REFRESH, dirId, trackKey, parse, trackName, listed, newestNote, message, onTrackWrite };
+// Every few hours (trackDirSweep): run the same check for every room that has an owner, so a track is
+// listed (and a lapsed license loses its website) without waiting for its settings to change. A note is
+// only ever sent when under 30 minutes old and newer than the last one sent, so the sweep never resends.
+async function sweepAll({ db, send, now, salt }) {
+  const owners = (await db.ref('trackOwner').once('value')).val() || {};
+  const out = {};
+  for (const room of Object.keys(owners)) {
+    if (!/^[A-Z0-9]{1,40}$/i.test(room)) continue;
+    try { out[room] = await onTrackWrite({ db, send, room, now, salt }); } catch (e) { out[room] = 'error'; }
+  }
+  return out;
+}
+
+module.exports = { sweepAll, licPaid, cleanSite, officialListing, OWNER_TEST_NAMES, NOTE_MAX_AGE, DIR_REFRESH, dirId, trackKey, parse, trackName, listed, newestNote, message, onTrackWrite };

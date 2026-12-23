@@ -474,5 +474,11 @@ async function onTrackChange(event) {
 }
 exports.trackNotePush = onValueWritten({ ref: '/tracks/{room}/settings', region: 'us-central1', secrets: [VAPID_PRIVATE, LIC_SALT], maxInstances: 10 }, onTrackChange);
 exports.trackNamePush = onValueWritten({ ref: '/tracks/{room}/track', region: 'us-central1', secrets: [VAPID_PRIVATE, LIC_SALT], maxInstances: 5 }, onTrackChange);
+// Every 6 hours: list every owned room without waiting for a settings change (Wide Open Acres sat unlisted
+// after the first deploy because nothing at the track had changed since).
+exports.trackDirSweep = onSchedule({ schedule: 'every 6 hours', secrets: [VAPID_PRIVATE, LIC_SALT] }, async () => {
+  const out = await trackPush.sweepAll({ db: admin.database(), send: pushSender(), now: Date.now(), salt: LIC_SALT.value() });
+  logger.info('track list sweep', { rooms: Object.keys(out).length, listed: Object.values(out).filter(v => v !== 'unlisted' && v !== 'error').length });
+});
 // A track's license code changed (official map listing): same handler, so the website shows or goes.
 exports.trackLicPush = onValueWritten({ ref: '/trackLic/{room}', region: 'us-central1', secrets: [VAPID_PRIVATE, LIC_SALT], maxInstances: 3 }, onTrackChange);

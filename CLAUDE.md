@@ -224,7 +224,8 @@ profile that follows them across every RaceDay track they race at.
   track that buys RaceDay gets its website): RaceDay 2 Admin → Track identity → "Your track on the map" (`renderMapLink`, licensed
   only, `mapPaid()`) saves `S.settings.mapLink = {id, site}` and the license code at `trackLic/<room>` (staff write, read false);
   `trackPush.js` checks the code with the secret `LIC_SALT` + plan not over (`licPaid`) and only then puts `map` + `site` on
-  `trackDir`. Both sw's fetch tracks.json network-first. Posts still never name tracks. Guards: `tests/test-driven-follow.js`,
+  `trackDir`. `trackDirSweep` (every 6 h) runs the same check for every room in `trackOwner`, so a track is listed without a settings
+  change (Wide Open Acres sat unlisted after the first deploy). Both sw's fetch tracks.json network-first. Posts still never name tracks. Guards: `tests/test-driven-follow.js`,
   `tests/v2/test-v2-map-listing.js`, `functions/lib/trackPush.test.js`. **Needs `firebase deploy --only database,functions`.**
 - **Driver pages easier to reach** (2026-12-23): short address `victoryraceday.com/d/CODE` (root `404.html` forwards a link code
   to `/d/?CODE`, anything else is a not-found page with a code box); Driven Home shows "Your page" with Copy (`pageAddrHtml`) and
