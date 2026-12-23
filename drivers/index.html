@@ -68,6 +68,18 @@ location.replace('https://'+location.host+location.pathname+location.search+loca
 </div>
 <div class="checker blue"></div>
 
+<section class="band tight" id="find">
+  <div class="wrap find-wrap">
+    <h2 class="section-h">Find a driver's page</h2>
+    <p class="section-p">Type the driver's Driven link code. It's on their Driven pass and under Link in their app.</p>
+    <form class="find-form" onsubmit="var c=(this.c.value||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase();if(c.length<6){this.c.focus();return false}location.href='/d/?'+c;return false">
+      <input name="c" maxlength="14" placeholder="e.g. K7Q2M4XN" aria-label="Driven link code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="btn" type="submit">Find driver</button>
+    </form>
+    <p class="find-tip">Every driver's page also has a short address: <b>victoryraceday.com/d/</b> and their code.</p>
+  </div>
+</section>
+
 <section class="band">
   <div class="wrap">
     <div class="eyebrow"><span class="flag"></span>How it works</div>

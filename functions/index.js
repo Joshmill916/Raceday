@@ -460,3 +460,17 @@ exports.cheerPushSweep = onSchedule({ schedule: 'every 30 minutes', secrets: [VA
   const sent = Object.values(out).filter(v => v === 'sent').length;
   if (sent) logger.info('cheer alerts sent from the sweep', { sent });
 });
+
+// trackNotePush — Follow a track (2026-12-23). See lib/trackPush.js: keeps trackDir (the list of
+// tracks Driven shows) in step with each track's name and "List this track on Driven" switch, and
+// pushes a new race note to every phone that follows the track. Two triggers, one handler: the
+// note lives in settings, the name in track.
+const trackPush = require('./lib/trackPush');
+async function onTrackChange(event) {
+  try {
+    const r = await trackPush.onTrackWrite({ db: admin.database(), send: pushSender(), room: event.params.room, now: Date.now() });
+    if (r === 'sent') logger.info('track note alert sent', { room: event.params.room });
+  } catch (err) { logger.error('trackNotePush failed', err); }
+}
+exports.trackNotePush = onValueWritten({ ref: '/tracks/{room}/settings', region: 'us-central1', secrets: [VAPID_PRIVATE], maxInstances: 10 }, onTrackChange);
+exports.trackNamePush = onValueWritten({ ref: '/tracks/{room}/track', region: 'us-central1', secrets: [VAPID_PRIVATE], maxInstances: 5 }, onTrackChange);

@@ -201,6 +201,18 @@ profile that follows them across every RaceDay track they race at.
   none 10 PM-8 AM Eastern, first name + count only (`functions/lib/cheerPush.js`, state at `pushState/<pid>`, server-only).
   iPhone needs Driven on the home screen first. sw.js shows the push. **Needs `firebase deploy --only database,functions`.**
   Guards: `tests/test-driven-cheer-alerts.js` + `functions/lib/cheerPush.test.js`
+- **Follow a track** (2026-12-23): drivers follow RaceDay tracks in Driven (Link page "Tracks you follow" / "RaceDay tracks",
+  Home card `tracksHomeHtml`); a race note the track posts (RaceDay 2 Admin → Schedule & notes) is pushed to followers, even locked.
+  The server keeps the list: `functions/lib/trackPush.js` (`trackNotePush`/`trackNamePush`, triggers on `tracks/{room}/settings` and
+  `/track`) writes `trackDir/<dirId>` = {name, at} (rules: write false) and sends the newest note under 30 min old, once
+  (`trackAlertState`). dirId = first 16 hex of SHA-256("rd-track:" + room), same sum in Driven (`trackDirId`), so the list never shows
+  room codes. Listed = named, synced, not a demo room, and `S.settings.drivenList !== false` (RaceDay 2 switch `drivenListHtml`, default
+  on). Driven saves the push subscription (same as cheer alerts) at `trackFollow/<dirId>/<sid>`; `dv_follow` = {dirs, off, sid, saved};
+  a track raced at tonight (verified liveDriven room) is followed on its own (`autoFollowLive`) unless unfollowed before.
+  **Needs `firebase deploy --only database,functions`.** Guards: `functions/lib/trackPush.test.js` + `tests/test-driven-follow.js`
+- **Driver pages easier to reach** (2026-12-23): short address `victoryraceday.com/d/CODE` (root `404.html` forwards a link code
+  to `/d/?CODE`, anything else is a not-found page with a code box); Driven Home shows "Your page" with Copy (`pageAddrHtml`) and
+  links to the guides and Find a driver; `/drivers/#find` has a Find a driver box. Guard: `tests/test-driven-follow.js`
 - **Driven pass + scan first** (2026-12-23): a live card's Home has "My Driven pass" (`raceBtnHtml`/`openRacePass`): full screen, white,
   name/number/link code + QR of `shareCardUrl()`, screen kept awake (Wake Lock), counted `driven-race-pass`. RaceDay 2's sign-up shows
   "Have a Driven card? Scan Driven QR" at the top of the form (typing a code is the folded option); `parseDrivenCode()` also reads
