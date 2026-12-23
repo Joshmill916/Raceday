@@ -38,8 +38,12 @@ function parse(v) {
 function trackName(track) {
   return String((track && track.name) || '').replace(/\s+/g, ' ').trim().slice(0, 60);
 }
+// The owner's own test rooms (Josh, 2026-12-23): never listed. Exact names only, so a real track
+// such as "Victory Lane Speedway" is unaffected. Wide Open Acres runs under its own name.
+const OWNER_TEST_NAMES = /^victory( promotions| test)?$/i;
 function listed(room, settings, track) {
   if (/^DEMO/i.test(String(room))) return false;
+  if (OWNER_TEST_NAMES.test(trackName(track))) return false;
   if (!settings || settings.demoRoom) return false;
   if (settings.drivenList === false) return false;
   return !!trackName(track);
@@ -103,4 +107,4 @@ async function onTrackWrite({ db, send, room, now }) {
   return ok ? 'sent' : 'no-followers';
 }
 
-module.exports = { NOTE_MAX_AGE, DIR_REFRESH, dirId, trackKey, parse, trackName, listed, newestNote, message, onTrackWrite };
+module.exports = { OWNER_TEST_NAMES, NOTE_MAX_AGE, DIR_REFRESH, dirId, trackKey, parse, trackName, listed, newestNote, message, onTrackWrite };

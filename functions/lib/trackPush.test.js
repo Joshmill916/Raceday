@@ -36,6 +36,8 @@ const sub = e => ({ e, k: 'p256', a: 'auth', at: NOW - 1000 });
   ok('a track that turned listing off is not listed', !tp.listed(room, { drivenList: false }, { name: 'X' }));
   ok('a track with no name is not listed', !tp.listed(room, {}, { name: '  ' }));
   ok('a named track is listed by default', tp.listed(room, {}, { name: 'X' }));
+  ok('the owner\'s test rooms are never listed', ['Victory', 'Victory Promotions', 'victory test'].every(n => !tp.listed(room, {}, { name: n })));
+  ok('Wide Open Acres and other real names are listed', tp.listed('TRACK', {}, { name: 'Wide Open Acres' }) && tp.listed(room, {}, { name: 'Victory Lane Speedway' }));
 
   ok('the track id is the key, the room only when there is none', tp.trackKey('ROOMA', { id: 'track_sm76hpffb4p4' }) === 'track_sm76hpffb4p4' && tp.trackKey('ROOMA', {}) === 'ROOMA' && tp.trackKey('ROOMA', { id: 'bad id' }) === 'ROOMA');
   {

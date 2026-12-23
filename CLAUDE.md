@@ -206,7 +206,7 @@ profile that follows them across every RaceDay track they race at.
   The server keeps the list: `functions/lib/trackPush.js` (`trackNotePush`/`trackNamePush`, triggers on `tracks/{room}/settings` and
   `/track`) writes `trackDir/<dirId>` = {name, at} (rules: write false) and sends the newest note under 30 min old, once
   (`trackAlertState`). dirId = first 16 hex of SHA-256("rd-track:" + track.id, or the room for an old room without one; some tracks make a
-  new room each night), same sum in Driven (`trackDirId`, reads tracks/<room>/track), so the list never shows room codes. Listed = named, synced, not a demo room, and `S.settings.drivenList !== false` (RaceDay 2 switch `drivenListHtml`, default
+  new room each night), same sum in Driven (`trackDirId`, reads tracks/<room>/track), so the list never shows room codes. Listed = named, synced, not a demo room, not the owner's test rooms (exact names Victory / Victory Test / Victory Promotions), and `S.settings.drivenList !== false` (RaceDay 2 switch `drivenListHtml`, default
   on). Driven saves the push subscription (same as cheer alerts) at `trackFollow/<dirId>/<sid>`; `dv_follow` = {dirs, off, sid, saved};
   a track raced at tonight (verified liveDriven room) is followed on its own (`autoFollowLive`) unless unfollowed before.
   **Needs `firebase deploy --only database,functions`.** Guards: `functions/lib/trackPush.test.js` + `tests/test-driven-follow.js`
