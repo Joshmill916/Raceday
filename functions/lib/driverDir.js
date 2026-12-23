@@ -14,10 +14,24 @@ function entry(card, code, tracks, now) {
     .filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3).join(' · ');
   return { n: name, num: typeof card.num === 'string' ? card.num.slice(0, 8) : '', code, tr, k, l: parts[parts.length - 1], at: now };
 }
+// A card published before name search (no `find` key at all, e.g. a phone still on an older Driven) is
+// listed only when it shows an age of 18 or more: a blank age may be a hidden one, and a kid is never
+// listed on a guess. Its code comes from profiles_short. Once the phone republishes, `find` decides.
+function legacyAdult(card) {
+  if (!card || card.find !== undefined) return false;
+  const a = String(card.age == null ? '' : card.age).trim();
+  return /^\d{1,3}$/.test(a) && Number(a) >= 18;
+}
+async function codeFor(db, pid) {
+  const snap = await db.ref('profiles_short').orderByValue().equalTo(pid).limitToFirst(1).once('value');
+  const v = snap.val() || {};
+  return Object.keys(v).find(c => /^[A-Z0-9]{6,16}$/.test(c) && v[c] === pid) || '';
+}
 async function onCardWrite({ db, pid, now }) {
   if (!/^prof_[a-z0-9]{4,40}$/i.test(pid)) return 'skip';
   const card = (await db.ref('profiles/' + pid + '/card').once('value')).val();
-  const code = card && typeof card.find === 'string' && /^[A-Z0-9]{6,16}$/.test(card.find) ? card.find : '';
+  const code = card && typeof card.find === 'string' && /^[A-Z0-9]{6,16}$/.test(card.find) ? card.find
+    : legacyAdult(card) ? await codeFor(db, pid) : '';
   // The code must really be this driver's (profiles_short), so a card can't list itself under another code.
   const owner = code ? (await db.ref('profiles_short/' + code).once('value')).val() : null;
   if (!card || !code || owner !== pid) { await db.ref('driverDir/' + pid).remove(); return 'removed'; }
@@ -27,4 +41,4 @@ async function onCardWrite({ db, pid, now }) {
   await db.ref('driverDir/' + pid).set(e);
   return 'listed';
 }
-module.exports = { norm, entry, onCardWrite };
+module.exports = { norm, entry, legacyAdult, codeFor, onCardWrite };
