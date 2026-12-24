@@ -228,6 +228,7 @@
     },
     "trackAlertState": { ".read": false, ".write": false },
     "profiles_short": {
+      ".indexOn": ".value",
       "$code": {
         ".read": true,
         ".write": true,
