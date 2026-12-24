@@ -226,6 +226,39 @@ async function stub(page) {
   const dsrc = fs.readFileSync(path.join(ROOT, 'd/index.html'), 'utf8');
   check('the public page has a Follow button for visitors that opens Driven', /id="followBtn" href="\/driven\/\?followd=/.test(dsrc) && /\(own \? '' : '<a class="btn follow"/.test(dsrc));
 
+  console.log('\n=== Follow from a shared post (another browser, or a reload mid-follow) ===');
+  const fbInit = db => {
+    window.__db = db; window.__writes = [];
+    const get = p => p.split('/').reduce((o, k) => (o == null ? undefined : o[k]), window.__db);
+    window.firebase = { apps: [{}], initializeApp: () => {}, database: Object.assign(() => ({ ref: p => ({
+      once: async () => ({ val: () => { const v = get(p); return v === undefined ? null : JSON.parse(JSON.stringify(v)); } }),
+      set: async v => { window.__writes.push(['set', p, v]); }, remove: async () => { window.__writes.push(['remove', p]); }
+    }) }), { ServerValue: { TIMESTAMP: 0 } }) };
+  };
+  const ios = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/450.0]' });
+  const w = await ios.newPage();
+  w.on('pageerror', e => { errors.push(e.message); console.log('  ⚠️ page error:', e.message); });
+  await w.route(/firebaseio\.com|gstatic\.com|cloudfunctions\.net|cloudflareinsights|script\.google\.com/, r => r.abort());
+  await w.addInitScript(fbInit, DB);
+  await w.goto(`http://localhost:${PORT}/driven/index.html?followd=DUSTYDAV`, { waitUntil: 'domcontentloaded' });
+  await w.waitForTimeout(500);
+  check('Facebook\'s browser on iPhone: the follow is saved there', await w.evaluate(() => dfolFollowing('prof_dustydav01') && !localStorage.getItem('dv_followd_pending')));
+  const ho = await w.evaluate(() => $id('followFeed').innerText);
+  check('...and it shows the code to paste into Driven on the home screen', /Following Dusty in this browser/.test(ho) && /home screen/.test(ho) && await w.evaluate(() => document.querySelector('.fd-handoff input').value === 'DUSTYDAV'), ho);
+  await w.evaluate(() => { window.__writes = []; localStorage.setItem('dv_followd_pending', 'SMOTATER'); });
+  await w.reload({ waitUntil: 'domcontentloaded' }); await w.waitForTimeout(500);
+  check('a follow cut off by a reload finishes on the next open', await w.evaluate(() => dfolFollowing('prof_smotater01') && !localStorage.getItem('dv_followd_pending')));
+  await w.evaluate(() => localStorage.setItem('dv_followd_pending', 'NOPE1234'));
+  await w.reload({ waitUntil: 'domcontentloaded' }); await w.waitForTimeout(500);
+  check('a code nobody has is dropped, not retried forever', await w.evaluate(() => !localStorage.getItem('dv_followd_pending')));
+  const home = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const hs = await home.newPage();
+  await hs.route(/firebaseio\.com|gstatic\.com|cloudfunctions\.net|cloudflareinsights|script\.google\.com/, r => r.abort());
+  await hs.addInitScript(fbInit, DB);
+  await hs.goto(`http://localhost:${PORT}/driven/index.html?followd=DUSTYDAV`, { waitUntil: 'domcontentloaded' });
+  await hs.waitForTimeout(500);
+  check('a regular browser on a computer just follows (no paste box)', await hs.evaluate(() => dfolFollowing('prof_dustydav01') && !document.querySelector('.fd-handoff')));
+
   check('no page errors', errors.length === 0, errors.join(' | '));
   console.log(`\n==== ${pass} passed, ${fail} failed ====`);
   await browser.close(); server.close();

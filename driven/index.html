@@ -229,6 +229,8 @@ try{if(typeof sw.getRegistration==='function')sw.getRegistration().then(function
   .fd-more summary { cursor:pointer; font-weight:700; color:var(--accent); }
   .fd-alert { display:flex; align-items:center; gap:10px; justify-content:space-between; padding:10px 12px; margin:0 0 10px; border:1px solid var(--line); border-radius:10px; font-size:14px; }
   .fd-alert .btn { flex:none; }
+  .fd-handoff { display:flex; flex-direction:column; gap:6px; padding:12px; margin:6px 0 12px; border-radius:10px; background:rgba(255,210,63,.14); border:1px solid rgba(255,210,63,.5); font-size:14px; }
+  .fd-handoff .find-q { font-weight:800; letter-spacing:.08em; text-align:center; }
   .fd-card .track-row .btn + .btn { margin-left:6px; }
   .fol-card { margin-top:10px; }
   .fan-top { margin:4px 0 14px; }
@@ -3563,7 +3565,7 @@ function dfolSearch(raw) {
 }
 function followFeedHtml() {
   var s = dfolState(), n = s.list.length;
-  var h = '<div class="card fd-card"><h3 style="margin:0 0 4px">Following</h3>';
+  var h = '<div class="card fd-card"><h3 style="margin:0 0 4px">Following</h3>' + dfolHandoffHtml();
   if (!n) {
     h += '<p class="sub" style="margin:0 0 10px">Follow drivers to see when they race, how they finished and what\'s new on their card. Only you can see who you follow.</p>';
     return h + dfolFindHtml() + '</div>';
@@ -3616,12 +3618,41 @@ function renderFan() {
 function leaveFan() { openOnboarding(); }
 // ?followd=CODE (the public page's Follow button): follow that driver. Someone with no card here
 // becomes a fan (they came to follow); a driver just adds them.
+// The code waits in dv_followd_pending until the follow is saved (or the code is refused), so a reload
+// mid-follow (an app update taking over as Driven opens) can't lose it; the next open finishes it.
+// Opened outside the home-screen app (Facebook's or Instagram's own browser, or Safari on iPhone, which
+// keep their own storage), the follow is saved HERE, and the feed shows the code to paste into the
+// home-screen Driven (DFEED.handoff). Why: a follow from a driver's shared post "didn't take" (12/23).
+function dvInAppBrowser() { return /FBAN|FBAV|FB_IAB|FBIOS|Instagram|Messenger|Line\/|Snapchat|TikTok/i.test(navigator.userAgent || ''); }
+function dvOtherStorage() { return !dvStandalone() && (dvInAppBrowser() || dvIsIOS()); }
 function handleFollowDriverParam() {
   var m = location.search.match(/[?&]followd=([A-Za-z0-9]{6,16})(&|$)/);
-  if (!m) return;
-  history.replaceState(null, '', location.pathname + location.hash);
+  var code = m ? m[1].toUpperCase() : (localStorage.getItem('dv_followd_pending') || '');
+  if (!/^[A-Z0-9]{6,16}$/.test(code)) { localStorage.removeItem('dv_followd_pending'); return; }
+  try { localStorage.setItem('dv_followd_pending', code); } catch (e) {}
+  if (m) history.replaceState(null, '', location.pathname + location.hash);
   if (!P && !fanMode()) startFan();
-  followDriverCode(m[1]).then(function () { if (P) { nav('home'); var f = $id('followFeed'); if (f && f.scrollIntoView) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } else renderFan(); });
+  followDriverCode(code).then(function (ok) {
+    // Done, or the code itself was refused: stop retrying. A network failure keeps it for the next open.
+    if (ok || !/Couldn't reach/.test(DFEED.msg || '')) localStorage.removeItem('dv_followd_pending');
+    if (ok && dvOtherStorage()) { var d = dfolState().list.find(function (x) { return x.code === code; }); DFEED.handoff = { code: code, name: d ? d.name : '' }; }
+    if (P) { nav('home'); var f = $id('followFeed'); if (f && f.scrollIntoView) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } else renderFan();
+  });
+}
+function dfolHandoffHtml() {
+  var h = DFEED.handoff;
+  if (!h) return '';
+  var first = String(h.name || '').split(' ')[0] || 'this driver';
+  return '<div class="fd-handoff"><b>Following ' + esc(first) + ' in this browser.</b>'
+    + '<span>Have Driven on your home screen? It keeps its own list. Open it, go to Following and paste ' + esc(first) + '\'s code:</span>'
+    + '<div class="fd-find"><input class="find-q" readonly value="' + esc(h.code) + '" aria-label="Link code" onclick="this.select()">'
+    + '<button class="btn btn-go" type="button" onclick="dfolCopyHandoff()">Copy code</button></div>'
+    + (DFEED.handoffCopied ? '<p class="fd-msg">Copied. Now open Driven from your home screen.</p>' : '') + '</div>';
+}
+function dfolCopyHandoff() {
+  var h = DFEED.handoff; if (!h) return;
+  var done = function () { DFEED.handoffCopied = true; dfolRerender(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(h.code).then(done, done); else done();
 }
 
 function deleteProfile() {
@@ -4151,7 +4182,7 @@ function alertsRowHtml(onHome) {
 // day, 'driven-profile' when someone makes a profile, 'driven-publish' the first time a card is
 // published, and crashes. No names, emails or numbers — only counts. The track column reads DRIVEN.
 // The part after the dot MUST match sw.js CACHE (tests/test-analytics.js) — bump both together.
-const APP_VERSION = '2026-12-23.v50';
+const APP_VERSION = '2026-12-23.v51';
 var TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbxa3i3y17TLp_NfXOOu2jM7-YzXH2fScxcXoQYmIh0-873rxWfxg0HdRP1DVsxZq6iR/exec';
 // Devices opted out at /me/ (the owner testing) still report, marked OWNER; copies on this
 // computer (localhost, *.test) report nothing unless rd_count_local='1' (the analytics test).
